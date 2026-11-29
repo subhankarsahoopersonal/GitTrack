@@ -1,5 +1,7 @@
 package com.subha.gittrack
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
@@ -16,8 +18,6 @@ import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.subha.gittrack.databinding.FragmentAuthBinding
-import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
 
 class AuthFragment : Fragment() {
 
@@ -26,21 +26,31 @@ class AuthFragment : Fragment() {
 
     private lateinit var auth: FirebaseAuth
     private lateinit var googleSignInClient: GoogleSignInClient
+    private var heartAnimator: ObjectAnimator? = null
 
-    // Modern Activity Result API to handle the Google Sign-In intent securely
-    private val signInLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    private val signInLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
         val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
         try {
             val account = task.getResult(ApiException::class.java)
-            account?.idToken?.let { firebaseAuthWithGoogle(it) }
+            val idToken = account?.idToken
+            if (idToken != null) {
+                firebaseAuthWithGoogle(idToken)
+            } else {
+                _binding?.btnGoogleSignIn?.isEnabled = true
+                Toast.makeText(requireContext(), "Sign in failed.", Toast.LENGTH_SHORT).show()
+            }
         } catch (e: ApiException) {
+            _binding?.btnGoogleSignIn?.isEnabled = true
             Log.w("AUTH_DEBUG", "Google sign in failed", e)
-            Toast.makeText(requireContext(), "Sign in failed.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Sign in cancelled or failed.", Toast.LENGTH_SHORT).show()
         }
     }
 
     override fun onCreateView(
-        inflater: LayoutInflater, container: ViewGroup?,
+        inflater: LayoutInflater,
+        container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
         _binding = FragmentAuthBinding.inflate(inflater, container, false)
@@ -52,6 +62,13 @@ class AuthFragment : Fragment() {
 
         auth = FirebaseAuth.getInstance()
 
+        // If user is already signed in, hide login UI immediately and jump to Home
+        if (auth.currentUser != null) {
+            binding.root.visibility = View.INVISIBLE
+            navigateToHome()
+            return
+        }
+
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestIdToken(getString(R.string.my_web_client_id))
             .requestEmail()
@@ -60,46 +77,61 @@ class AuthFragment : Fragment() {
         googleSignInClient = GoogleSignIn.getClient(requireActivity(), gso)
 
         binding.btnGoogleSignIn.setOnClickListener {
+            binding.btnGoogleSignIn.isEnabled = false
             signInLauncher.launch(googleSignInClient.signInIntent)
         }
 
-        // --- Heartbeat Animation Logic ---
-        val scaleAnim = ObjectAnimator.ofPropertyValuesHolder(
-            binding.tvHeart,
-            PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.4f), // Explicitly go from 100% to 140%
-            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.4f)
-        )
-        scaleAnim.duration = 400 // Speed of one heartbeat
-        scaleAnim.repeatCount = ObjectAnimator.INFINITE // Loop forever
-        scaleAnim.repeatMode = ObjectAnimator.REVERSE // Shrink back down
+        startHeartAnimation()
+    }
 
-        // .post ensures the UI is completely drawn before we calculate the center point and start
+    private fun startHeartAnimation() {
+        heartAnimator = ObjectAnimator.ofPropertyValuesHolder(
+            binding.tvHeart,
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.4f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.4f)
+        ).apply {
+            duration = 400
+            repeatCount = ObjectAnimator.INFINITE
+            repeatMode = ObjectAnimator.REVERSE
+        }
+
         binding.tvHeart.post {
-            binding.tvHeart.pivotX = binding.tvHeart.width / 2f
-            binding.tvHeart.pivotY = binding.tvHeart.height / 2f
-            scaleAnim.start()
+            _binding?.let { safeBinding ->
+                safeBinding.tvHeart.pivotX = safeBinding.tvHeart.width / 2f
+                safeBinding.tvHeart.pivotY = safeBinding.tvHeart.height / 2f
+                heartAnimator?.start()
+            }
         }
     }
+
     private fun firebaseAuthWithGoogle(idToken: String) {
         val credential = GoogleAuthProvider.getCredential(idToken, null)
         auth.signInWithCredential(credential)
             .addOnCompleteListener(requireActivity()) { task ->
+                if (!isAdded) return@addOnCompleteListener
+
                 if (task.isSuccessful) {
                     val user = auth.currentUser
                     Toast.makeText(requireContext(), "Welcome, ${user?.email}!", Toast.LENGTH_SHORT).show()
-
-                    // Trigger the navigation action to go to the Dashboard
-                    findNavController().navigate(R.id.action_authFragment_to_homeFragment)
-
+                    navigateToHome()
                 } else {
+                    _binding?.btnGoogleSignIn?.isEnabled = true
                     Toast.makeText(requireContext(), "Authentication Failed.", Toast.LENGTH_SHORT).show()
                 }
             }
     }
 
+    private fun navigateToHome() {
+        val navController = findNavController()
+        if (navController.currentDestination?.id == R.id.authFragment) {
+            navController.navigate(R.id.action_authFragment_to_homeFragment)
+        }
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
-        // Prevent memory leaks
+        heartAnimator?.cancel()
+        heartAnimator = null
         _binding = null
     }
 }
