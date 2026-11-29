@@ -4,297 +4,228 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/transparent"
-    android:paddingTop="32dp">
+    android:background="#0B0D12">
 
-    <!-- 1. Minimalist Header -->
-    <TextView
-        android:id="@+id/tvManageHeader"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="24dp"
-        android:text="Network"
-        android:textColor="#FFFFFF"
-        android:textSize="32sp"
-        android:textStyle="bold"
-        android:letterSpacing="-0.03"
-        app:layout_constraintStart_toStartOf="parent"
+    <!-- Ambient Glow -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="280dp"
+        android:background="@drawable/bg_ambient_glow"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- 2. Ghost Search Bar (Ultra-sleek, no heavy borders) -->
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/cardSearch"
+    <!-- 1. Header -->
+    <LinearLayout
+        android:id="@+id/manageHeader"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginHorizontal="24dp"
-        android:layout_marginTop="24dp"
-        app:cardBackgroundColor="#0AFFFFFF"
-        app:cardCornerRadius="12dp"
-        app:cardElevation="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="24dp"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/space_grotesk"
+                android:text="Tracked Network"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvTrackedSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:fontFamily="@font/jetbrains_mono"
+                android:text="3 active • 1 muted"
+                android:textColor="#9CA3AF"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Live Alerts Status Pill -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="#1A39FF88"
+            app:cardCornerRadius="12dp"
+            app:strokeColor="#3339FF88"
+            app:strokeWidth="1dp">
+
+            <TextView
+                android:id="@+id/tvTrackedCountBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/jetbrains_mono"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp"
+                android:text="4 TRACKED"
+                android:textColor="#39FF88"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+
+    <!-- 2. Add GitHub Username Search Bar -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardAddDeveloper"
+        android:layout_width="0dp"
+        android:layout_height="56dp"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="20dp"
+        app:cardBackgroundColor="#12161D"
+        app:cardCornerRadius="16dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/manageHeader"
         app:strokeColor="#1AFFFFFF"
-        app:strokeWidth="1dp"
-        app:layout_constraintTop_toBottomOf="@id/tvManageHeader">
+        app:strokeWidth="1dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="16dp">
+            android:paddingStart="16dp"
+            android:paddingEnd="8dp">
 
             <ImageView
                 android:layout_width="18dp"
                 android:layout_height="18dp"
-                android:src="@android:drawable/ic_menu_search"
-                app:tint="#71717A" />
+                android:src="@drawable/ic_search"
+                app:tint="#6B7280" />
 
-            <TextView
+            <EditText
+                android:id="@+id/etGithubUsername"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="10dp"
                 android:layout_weight="1"
-                android:text="Follow developer..."
-                android:textColor="#71717A"
-                android:textSize="14sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Add"
+                android:background="@android:color/transparent"
+                android:fontFamily="@font/jetbrains_mono"
+                android:hint="Add @github_username"
+                android:imeOptions="actionDone"
+                android:inputType="textNoSuggestions"
+                android:maxLines="1"
                 android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:fontFamily="sans-serif-medium"/>
+                android:textColorHint="#6B7280"
+                android:textSize="13sp" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/btnAddDeveloper"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:clickable="true"
+                android:focusable="true"
+                app:cardBackgroundColor="#39FF88"
+                app:cardCornerRadius="12dp"
+                app:rippleColor="#330B0D12"
+                app:strokeWidth="0dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:fontFamily="@font/space_grotesk"
+                    android:gravity="center"
+                    android:paddingHorizontal="16dp"
+                    android:text="+ Add"
+                    android:textColor="#0B0D12"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Hairline Divider -->
-    <View
-        android:id="@+id/topDivider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="24dp"
-        android:background="#1AFFFFFF"
-        app:layout_constraintTop_toBottomOf="@id/cardSearch" />
-
-    <!-- 3. Borderless Feed (True SaaS Style) -->
+    <!-- 3. List Header -->
     <LinearLayout
+        android:id="@+id/listHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        app:layout_constraintTop_toBottomOf="@id/topDivider">
+        android:layout_marginTop="24dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="20dp"
+        app:layout_constraintTop_toBottomOf="@id/cardAddDeveloper">
 
-        <!-- Feed Item 1 (No Card, just raw padded content) -->
-        <LinearLayout
-            android:layout_width="match_parent"
+        <TextView
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingHorizontal="24dp"
-            android:paddingVertical="20dp">
+            android:layout_weight="1"
+            android:fontFamily="@font/space_grotesk"
+            android:text="Developers"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
 
-            <!-- Tiny, sharp avatar -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                app:cardBackgroundColor="#2E1065"
-                app:cardCornerRadius="16dp"
-                app:strokeWidth="0dp">
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:text="ad"
-                    android:textColor="#C4B5FD"
-                    android:textSize="12sp"
-                    android:fontFamily="monospace"/>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Content Stack -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:orientation="vertical">
-
-                <!-- Meta Row: Username + Time -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="aditya-dev"
-                        android:textColor="#E4E4E7"
-                        android:textSize="14sp"
-                        android:fontFamily="sans-serif-medium" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="  •  15m"
-                        android:textColor="#52525B"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <!-- Commit Message -->
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Refactored database queries for high throughput"
-                    android:textColor="#A1A1AA"
-                    android:textSize="14sp"
-                    android:lineSpacingExtra="2dp"/>
-
-                <!-- Footer: Repo + Branch Badge -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="backend-core"
-                        android:textColor="#34D399"
-                        android:textSize="12sp"
-                        android:fontFamily="monospace" />
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        app:cardBackgroundColor="#0AFFFFFF"
-                        app:cardCornerRadius="4dp"
-                        app:strokeColor="#1AFFFFFF"
-                        app:strokeWidth="1dp">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:paddingHorizontal="6dp"
-                            android:paddingVertical="2dp"
-                            android:text="main"
-                            android:textColor="#71717A"
-                            android:textSize="10sp"
-                            android:fontFamily="monospace" />
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Hairline Divider -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="#0DFFFFFF" />
-
-        <!-- Feed Item 2 -->
-        <LinearLayout
-            android:layout_width="match_parent"
+        <TextView
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingHorizontal="24dp"
-            android:paddingVertical="20dp">
-
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                app:cardBackgroundColor="#083344"
-                app:cardCornerRadius="16dp"
-                app:strokeWidth="0dp">
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:text="ro"
-                    android:textColor="#67E8F9"
-                    android:textSize="12sp"
-                    android:fontFamily="monospace"/>
-            </com.google.android.material.card.MaterialCardView>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:orientation="vertical">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="rohit-ai"
-                        android:textColor="#E4E4E7"
-                        android:textSize="14sp"
-                        android:fontFamily="sans-serif-medium" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="  •  1h"
-                        android:textColor="#52525B"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Trained tokenizer on dataset v2.1"
-                    android:textColor="#A1A1AA"
-                    android:textSize="14sp"
-                    android:lineSpacingExtra="2dp"/>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="vision-model"
-                        android:textColor="#38BDF8"
-                        android:textSize="12sp"
-                        android:fontFamily="monospace" />
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        app:cardBackgroundColor="#0AFFFFFF"
-                        app:cardCornerRadius="4dp"
-                        app:strokeColor="#1AFFFFFF"
-                        app:strokeWidth="1dp">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:paddingHorizontal="6dp"
-                            android:paddingVertical="2dp"
-                            android:text="feat/ml"
-                            android:textColor="#71717A"
-                            android:textSize="10sp"
-                            android:fontFamily="monospace" />
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Hairline Divider -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="#0DFFFFFF" />
-
+            android:fontFamily="@font/jetbrains_mono"
+            android:text="ALERTS • REMOVE"
+            android:textColor="#6B7280"
+            android:textSize="10sp" />
     </LinearLayout>
+
+    <!-- 4. Tracked Developers RecyclerView -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvTrackedDevelopers"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:clipToPadding="false"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="110dp"
+        android:scrollbars="none"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/listHeader" />
+
+    <!-- Empty State (Shown when all developers are removed) -->
+    <LinearLayout
+        android:id="@+id/layoutEmptyState"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingBottom="80dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/listHeader">
+
+        <ImageView
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:src="@drawable/ic_github_logo"
+            app:tint="#374151" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:fontFamily="@font/space_grotesk"
+            android:text="No developers tracked yet"
+            android:textColor="#E5E7EB"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/jetbrains_mono"
+            android:text="Enter a GitHub handle above to start"
+            android:textColor="#6B7280"
+            android:textSize="11sp" />
+    </LinearLayout>
+
 </androidx.constraintlayout.widget.ConstraintLayout>
