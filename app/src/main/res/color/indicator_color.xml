@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 20% Opacity Blue for the sliding pill -->
+    <item android:color="#3358A6FF" />
+</selector>

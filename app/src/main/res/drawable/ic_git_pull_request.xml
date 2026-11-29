@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- True Github PR Shape: 3 Nodes, connecting branches, and an arrowhead -->
+    <path
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M6 8v8 M18 16V9a2 2 0 0 0-2-2h-3 M15 4l-3 3l3 3">
+        <!-- The SaaS Gradient -->
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="4"
+                android:startY="4"
+                android:endX="20"
+                android:endY="20"
+                android:type="linear">
+                <item android:offset="0" android:color="#A855F7" /> <!-- Purple -->
+                <item android:offset="1" android:color="#FF6B6B" /> <!-- Pink/Orange glow -->
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
