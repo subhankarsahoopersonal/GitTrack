@@ -79,8 +79,8 @@ class MainActivity : AppCompatActivity() {
 
             if (showNav) {
                 setTabState(ivNavDashboard, tvNavDashboard, destination.id == R.id.homeFragment)
-                setTabState(ivNavStreaks, tvNavStreaks, false)
-                setTabState(ivNavRanks, tvNavRanks, false)
+                setTabState(ivNavStreaks, tvNavStreaks, destination.id == R.id.streaksFragment)
+                setTabState(ivNavRanks, tvNavRanks, destination.id == R.id.ranksFragment)
                 setTabState(ivNavProfile, tvNavProfile, destination.id == R.id.settingsFragment)
             }
         }
@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<View>(R.id.navStreaks).setOnClickListener {
-            Toast.makeText(this, "Streaks screen coming soon", Toast.LENGTH_SHORT).show()
+            navigateToTab(R.id.streaksFragment)
         }
 
         fabCenterAction.setOnClickListener {
@@ -105,7 +105,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<View>(R.id.navRanks).setOnClickListener {
-            Toast.makeText(this, "Ranks screen coming soon", Toast.LENGTH_SHORT).show()
+            navigateToTab(R.id.ranksFragment)
         }
 
         findViewById<View>(R.id.navProfile).setOnClickListener {

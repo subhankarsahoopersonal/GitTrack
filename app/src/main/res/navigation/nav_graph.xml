@@ -67,4 +67,16 @@
             app:popUpToInclusive="true" />
     </fragment>
 
+    <fragment
+        android:id="@+id/streaksFragment"
+        android:name="com.subha.gittrack.StreaksFragment"
+        android:label="StreaksFragment"
+        tools:layout="@layout/fragment_streaks" />
+
+    <fragment
+        android:id="@+id/ranksFragment"
+        android:name="com.subha.gittrack.RanksFragment"
+        android:label="RanksFragment"
+        tools:layout="@layout/fragment_ranks" />
+
 </navigation>
