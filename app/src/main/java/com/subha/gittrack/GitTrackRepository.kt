@@ -1,0 +1,534 @@
+package com.subha.gittrack
+
+import android.content.Context
+import android.util.Log
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+data class ContributionDay(
+    val date: String,
+    val count: Int,
+    val level: Int
+)
+
+data class GitHubUserStats(
+    val username: String,
+    val displayName: String,
+    val avatarUrl: String,
+    val currentStreak: Int,
+    val bestStreak: Int,
+    val growthPercent: Int,
+    val commitsYear: Int,
+    val commits16Weeks: Int,
+    val commitsMonth: Int,
+    val commitsWeek: Int,
+    val prsMerged: Int,
+    val starsEarned: Int,
+    val latestRepo: String,
+    val contributions: List<ContributionDay>
+)
+
+data class FriendFeedEvent(
+    val username: String,
+    val avatarUrl: String,
+    val actionText: String,
+    val repoName: String,
+    val repoColorHex: String,
+    val timestampMillis: Long,
+    val timeAgo: String
+)
+
+data class TrackedDeveloper(
+    val username: String,
+    val streakDays: Int,
+    val latestRepo: String,
+    val avatarUrl: String,
+    var isMuted: Boolean = false
+)
+
+object GitTrackRepository {
+
+    private const val TAG = "GITTRACK_REPO"
+    private const val PREFS_NAME = "gittrack_prefs"
+    private const val KEY_GITHUB_HANDLE = "connected_github_handle"
+    private const val STATS_CACHE_MS = 10 * 60 * 1000L // 10 minutes
+    private const val EVENTS_CACHE_MS = 5 * 60 * 1000L // 5 minutes
+
+    private data class CacheEntry<T>(val data: T, val timestamp: Long)
+
+    private val statsCache = ConcurrentHashMap<String, CacheEntry<GitHubUserStats>>()
+    private val eventsCache = ConcurrentHashMap<String, CacheEntry<List<FriendFeedEvent>>>()
+
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .build()
+
+    private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
+    private val uid: String? get() = FirebaseAuth.getInstance().currentUser?.uid
+
+    fun clearCache() {
+        statsCache.clear()
+        eventsCache.clear()
+    }
+
+    // -------------------------------------------------------------------------
+    // FIRESTORE: USER PROFILE & CONNECTED GITHUB HANDLE
+    // -------------------------------------------------------------------------
+
+    suspend fun getConnectedGithubHandle(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val local = prefs.getString(KEY_GITHUB_HANDLE, "").orEmpty()
+        val userId = uid ?: return local
+
+        return try {
+            val doc = db.collection("users").document(userId).get().await()
+            val remote = doc.getString("githubHandle").orEmpty()
+            if (remote.isNotBlank() && remote != local) {
+                prefs.edit().putString(KEY_GITHUB_HANDLE, remote).apply()
+                remote
+            } else {
+                local.ifBlank { remote }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Firestore handle read failed, using local cache", e)
+            local
+        }
+    }
+
+    suspend fun saveConnectedGithubHandle(context: Context, handle: String) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_GITHUB_HANDLE, handle).apply()
+        clearCache()
+
+        val userId = uid ?: return
+        try {
+            db.collection("users").document(userId)
+                .set(
+                    mapOf("githubHandle" to handle, "updatedAt" to System.currentTimeMillis()),
+                    SetOptions.merge()
+                )
+                .await()
+        } catch (e: Exception) {
+            Log.w(TAG, "Firestore handle save failed", e)
+        }
+    }
+
+    suspend fun saveNotificationPreference(key: String, enabled: Boolean) {
+        val userId = uid ?: return
+        try {
+            db.collection("users").document(userId)
+                .set(mapOf(key to enabled), SetOptions.merge())
+                .await()
+        } catch (e: Exception) {
+            Log.w(TAG, "Firestore preference save failed", e)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // FIRESTORE: TRACKED DEVELOPERS
+    // -------------------------------------------------------------------------
+
+    suspend fun getTrackedDevelopersFromFirestore(): List<Pair<String, Boolean>> {
+        val userId = uid ?: return emptyList()
+        return try {
+            val snapshot = db.collection("users")
+                .document(userId)
+                .collection("tracked_developers")
+                .orderBy("addedAt")
+                .get()
+                .await()
+
+            snapshot.documents.mapNotNull { doc ->
+                val username = doc.getString("username")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val muted = doc.getBoolean("isMuted") ?: false
+                username to muted
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed loading tracked developers", e)
+            emptyList()
+        }
+    }
+
+    suspend fun addTrackedDeveloperToFirestore(username: String) {
+        val userId = uid ?: return
+        try {
+            db.collection("users")
+                .document(userId)
+                .collection("tracked_developers")
+                .document(username.lowercase(Locale.US))
+                .set(
+                    mapOf(
+                        "username" to username,
+                        "isMuted" to false,
+                        "addedAt" to System.currentTimeMillis()
+                    )
+                )
+                .await()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed adding tracked developer", e)
+        }
+    }
+
+    suspend fun updateDeveloperMuteInFirestore(username: String, isMuted: Boolean) {
+        val userId = uid ?: return
+        try {
+            db.collection("users")
+                .document(userId)
+                .collection("tracked_developers")
+                .document(username.lowercase(Locale.US))
+                .set(mapOf("isMuted" to isMuted), SetOptions.merge())
+                .await()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed updating mute state", e)
+        }
+    }
+
+    suspend fun removeTrackedDeveloperFromFirestore(username: String) {
+        val userId = uid ?: return
+        try {
+            db.collection("users")
+                .document(userId)
+                .collection("tracked_developers")
+                .document(username.lowercase(Locale.US))
+                .delete()
+                .await()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed removing tracked developer", e)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // GITHUB LIVE API (CONCURRENT + CACHED)
+    // -------------------------------------------------------------------------
+
+    suspend fun fetchUserStats(username: String, forceRefresh: Boolean = false): GitHubUserStats? =
+        withContext(Dispatchers.IO) {
+            val key = username.trim().lowercase(Locale.US)
+            if (key.isEmpty()) return@withContext null
+
+            if (!forceRefresh) {
+                val cached = statsCache[key]
+                if (cached != null && System.currentTimeMillis() - cached.timestamp < STATS_CACHE_MS) {
+                    return@withContext cached.data
+                }
+            }
+
+            try {
+                coroutineScope {
+                    val profileDeferred = async { httpGetJson("https://api.github.com/users/$username") }
+                    val reposDeferred = async {
+                        httpGetArray("https://api.github.com/users/$username/repos?per_page=100&sort=pushed&type=owner")
+                    }
+                    val prsDeferred = async {
+                        httpGetJson("https://api.github.com/search/issues?q=author:$username+type:pr+is:merged&per_page=1")
+                    }
+                    val contribDeferred = async {
+                        httpGetJson("https://github-contributions-api.jogruber.de/v4/$username?y=last")
+                    }
+
+                    val profileJson = profileDeferred.await() ?: return@coroutineScope null
+                    val login = profileJson.optString("login", username)
+                    val displayName = profileJson.optString("name", "").ifBlank { login }
+                    val avatarUrl = profileJson.optString("avatar_url", "https://github.com/$login.png")
+
+                    // Stars + latest pushed repo
+                    val reposArray = reposDeferred.await()
+                    var totalStars = 0
+                    var latestRepo = "no public repos"
+                    if (reposArray != null && reposArray.length() > 0) {
+                        latestRepo = reposArray.getJSONObject(0).optString("name", "repository")
+                        for (i in 0 until reposArray.length()) {
+                            totalStars += reposArray.getJSONObject(i).optInt("stargazers_count", 0)
+                        }
+                    }
+
+                    // Merged PR count
+                    val prsMerged = prsDeferred.await()?.optInt("total_count", 0) ?: 0
+
+                    // Contributions & Streak math
+                    val contributions = mutableListOf<ContributionDay>()
+                    var commitsYear = 0
+                    val contribJson = contribDeferred.await()
+                    if (contribJson != null) {
+                        val totalObj = contribJson.optJSONObject("total")
+                        commitsYear = totalObj?.optInt("lastYear", 0) ?: 0
+                        val arr = contribJson.optJSONArray("contributions")
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val item = arr.getJSONObject(i)
+                                contributions.add(
+                                    ContributionDay(
+                                        date = item.optString("date"),
+                                        count = item.optInt("count", 0),
+                                        level = item.optInt("level", 0).coerceIn(0, 4)
+                                    )
+                                )
+                            }
+                        }
+                        if (commitsYear == 0) {
+                            commitsYear = contributions.sumOf { it.count }
+                        }
+                    }
+
+                    val (currentStreak, bestStreak) = calculateStreaks(contributions)
+                    val commitsWeek = contributions.takeLast(7).sumOf { it.count }
+                    val commitsMonth = contributions.takeLast(30).sumOf { it.count }
+                    val prevMonth = contributions.dropLast(30).takeLast(30).sumOf { it.count }
+                    val commits16Weeks = contributions.takeLast(112).sumOf { it.count }
+
+                    val growthPercent = when {
+                        prevMonth > 0 -> (((commitsMonth - prevMonth) * 100.0) / prevMonth).toInt()
+                        commitsMonth > 0 -> 100
+                        else -> 0
+                    }
+
+                    val stats = GitHubUserStats(
+                        username = login,
+                        displayName = displayName,
+                        avatarUrl = avatarUrl,
+                        currentStreak = currentStreak,
+                        bestStreak = bestStreak,
+                        growthPercent = growthPercent,
+                        commitsYear = commitsYear,
+                        commits16Weeks = commits16Weeks,
+                        commitsMonth = commitsMonth,
+                        commitsWeek = commitsWeek,
+                        prsMerged = prsMerged,
+                        starsEarned = totalStars,
+                        latestRepo = latestRepo,
+                        contributions = contributions
+                    )
+
+                    statsCache[key] = CacheEntry(stats, System.currentTimeMillis())
+                    stats
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Error fetching GitHub stats for $username", e)
+                null
+            }
+        }
+
+    suspend fun fetchFriendsFeed(usernames: List<String>, forceRefresh: Boolean = false): List<FriendFeedEvent> =
+        withContext(Dispatchers.IO) {
+            if (usernames.isEmpty()) return@withContext emptyList()
+
+            coroutineScope {
+                usernames.map { username ->
+                    async { fetchEventsForUser(username, forceRefresh) }
+                }.flatMap { it.await() }
+                    .sortedByDescending { it.timestampMillis }
+                    .take(10)
+            }
+        }
+
+    private fun fetchEventsForUser(username: String, forceRefresh: Boolean): List<FriendFeedEvent> {
+        val key = username.trim().lowercase(Locale.US)
+        if (!forceRefresh) {
+            val cached = eventsCache[key]
+            if (cached != null && System.currentTimeMillis() - cached.timestamp < EVENTS_CACHE_MS) {
+                return cached.data
+            }
+        }
+
+        val eventsArray = httpGetArray("https://api.github.com/users/$username/events/public?per_page=15")
+            ?: return emptyList()
+
+        val result = mutableListOf<FriendFeedEvent>()
+        val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+
+        for (i in 0 until eventsArray.length()) {
+            val event = eventsArray.getJSONObject(i)
+            val type = event.optString("type")
+            val actor = event.optJSONObject("actor")
+            val login = actor?.optString("login", username) ?: username
+            val avatarUrl = actor?.optString("avatar_url", "https://github.com/$login.png")
+                ?: "https://github.com/$login.png"
+            val fullRepo = event.optJSONObject("repo")?.optString("name", "") ?: ""
+            val shortRepo = fullRepo.substringAfter("/", fullRepo)
+            val createdAt = event.optString("created_at")
+            val millis = try {
+                isoFormat.parse(createdAt)?.time ?: System.currentTimeMillis()
+            } catch (_: Exception) {
+                System.currentTimeMillis()
+            }
+
+            when (type) {
+                "PushEvent" -> {
+                    val payload = event.optJSONObject("payload")
+                    val commitCount = payload?.optInt("size", 0)
+                        ?.takeIf { it > 0 }
+                        ?: payload?.optJSONArray("commits")?.length()
+                        ?: 1
+                    val plural = if (commitCount == 1) "commit" else "commits"
+                    result.add(
+                        FriendFeedEvent(
+                            username = login,
+                            avatarUrl = avatarUrl,
+                            actionText = "$login pushed $commitCount $plural",
+                            repoName = shortRepo,
+                            repoColorHex = "#58A6FF",
+                            timestampMillis = millis,
+                            timeAgo = formatTimeAgo(millis)
+                        )
+                    )
+                }
+
+                "PullRequestEvent" -> {
+                    val action = event.optJSONObject("payload")?.optString("action", "opened") ?: "opened"
+                    result.add(
+                        FriendFeedEvent(
+                            username = login,
+                            avatarUrl = avatarUrl,
+                            actionText = "$login $action a PR",
+                            repoName = shortRepo,
+                            repoColorHex = "#D08CFF",
+                            timestampMillis = millis,
+                            timeAgo = formatTimeAgo(millis)
+                        )
+                    )
+                }
+
+                "CreateEvent" -> {
+                    val refType = event.optJSONObject("payload")?.optString("ref_type", "repo") ?: "repo"
+                    if (refType == "repository") {
+                        result.add(
+                            FriendFeedEvent(
+                                username = login,
+                                avatarUrl = avatarUrl,
+                                actionText = "$login created a new repo",
+                                repoName = shortRepo,
+                                repoColorHex = "#39FF88",
+                                timestampMillis = millis,
+                                timeAgo = formatTimeAgo(millis)
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (result.size >= 3) break
+        }
+
+        eventsCache[key] = CacheEntry(result, System.currentTimeMillis())
+        return result
+    }
+
+    // -------------------------------------------------------------------------
+    // HELPERS
+    // -------------------------------------------------------------------------
+
+    private fun calculateStreaks(days: List<ContributionDay>): Pair<Int, Int> {
+        if (days.isEmpty()) return 0 to 0
+
+        var best = 0
+        var running = 0
+        for (day in days) {
+            if (day.count > 0) {
+                running++
+                if (running > best) best = running
+            } else {
+                running = 0
+            }
+        }
+
+        // Current streak: if today has 0 commits so far, keep streak alive from yesterday
+        var current = 0
+        var index = days.lastIndex
+        if (index >= 0 && days[index].count == 0) {
+            index--
+        }
+        while (index >= 0 && days[index].count > 0) {
+            current++
+            index--
+        }
+
+        return current to maxOf(best, current)
+    }
+
+    private fun formatTimeAgo(timestampMillis: Long): String {
+        val diffMinutes = ((System.currentTimeMillis() - timestampMillis) / 60000L).coerceAtLeast(1L)
+        return when {
+            diffMinutes < 60 -> "${diffMinutes}m"
+            diffMinutes < 1440 -> "${diffMinutes / 60}h"
+            else -> "${diffMinutes / 1440}d"
+        }
+    }
+
+    private fun httpGetString(url: String): String? {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "GitTrack-Android")
+            .header("Accept", "application/vnd.github+json")
+            .build()
+
+        return try {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "HTTP ${response.code} for $url")
+                    return null
+                }
+                response.body?.string()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Network error for $url", e)
+            null
+        }
+    }
+
+    private fun httpGetJson(url: String): JSONObject? {
+        val body = httpGetString(url) ?: return null
+        return try {
+            JSONObject(body)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun httpGetArray(url: String): JSONArray? {
+        val body = httpGetString(url) ?: return null
+        return try {
+            JSONArray(body)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getDayInitial(dateString: String): String {
+        return try {
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val date = sdf.parse(dateString) ?: return "-"
+            val cal = Calendar.getInstance().apply { time = date }
+            when (cal.get(Calendar.DAY_OF_WEEK)) {
+                Calendar.MONDAY -> "M"
+                Calendar.TUESDAY -> "T"
+                Calendar.WEDNESDAY -> "W"
+                Calendar.THURSDAY -> "T"
+                Calendar.FRIDAY -> "F"
+                Calendar.SATURDAY -> "S"
+                Calendar.SUNDAY -> "S"
+                else -> "-"
+            }
+        } catch (_: Exception) {
+            "-"
+        }
+    }
+}

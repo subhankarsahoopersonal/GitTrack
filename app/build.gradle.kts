@@ -55,4 +55,15 @@ dependencies {
     implementation("androidx.navigation:navigation-fragment-ktx:$nav_version")
     implementation("androidx.navigation:navigation-ui-ktx:$nav_version")
     implementation("com.google.android.material:material:1.11.0")
+    // Cloud Firestore (uses your existing Firebase BoM version)
+    implementation("com.google.firebase:firebase-firestore")
+
+    // Networking & Coroutines
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+
+    // Image Loading (Coil)
+    implementation("io.coil-kt:coil:2.7.0")
 }

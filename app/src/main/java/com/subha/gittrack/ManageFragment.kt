@@ -13,42 +13,27 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.annotation.DrawableRes
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil.load
 import com.google.android.material.card.MaterialCardView
-
-data class TrackedDeveloper(
-    val username: String,
-    val streakDays: Int,
-    val latestRepo: String,
-    @DrawableRes val avatarRes: Int,
-    var isMuted: Boolean = false
-)
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 
 class ManageFragment : Fragment() {
 
     private lateinit var etGithubUsername: EditText
+    private lateinit var btnAddDeveloper: View
     private lateinit var tvTrackedSubtitle: TextView
     private lateinit var tvTrackedCountBadge: TextView
     private lateinit var rvTrackedDevelopers: RecyclerView
     private lateinit var layoutEmptyState: View
     private lateinit var adapter: TrackedDeveloperAdapter
 
-    private val avatarPool = listOf(
-        R.drawable.avatar_1,
-        R.drawable.avatar_2,
-        R.drawable.avatar_3,
-        R.drawable.avatar_4
-    )
-
-    private val trackedDevelopers = mutableListOf(
-        TrackedDeveloper("marcus_dev", 24, "edge-runtime-cache", R.drawable.avatar_2, isMuted = false),
-        TrackedDeveloper("sarah.codes", 19, "design-system-v3", R.drawable.avatar_3, isMuted = false),
-        TrackedDeveloper("alex_rust", 31, "wasm-query-engine", R.drawable.avatar_4, isMuted = false),
-        TrackedDeveloper("dev_kiran", 8, "compose-motion-kit", R.drawable.avatar_1, isMuted = true)
-    )
+    private val trackedDevelopers = mutableListOf<TrackedDeveloper>()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -62,6 +47,7 @@ class ManageFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         etGithubUsername = view.findViewById(R.id.etGithubUsername)
+        btnAddDeveloper = view.findViewById(R.id.btnAddDeveloper)
         tvTrackedSubtitle = view.findViewById(R.id.tvTrackedSubtitle)
         tvTrackedCountBadge = view.findViewById(R.id.tvTrackedCountBadge)
         rvTrackedDevelopers = view.findViewById(R.id.rvTrackedDevelopers)
@@ -73,6 +59,9 @@ class ManageFragment : Fragment() {
                 dev.isMuted = !dev.isMuted
                 adapter.notifyItemChanged(position)
                 updateHeaderCounts()
+                viewLifecycleOwner.lifecycleScope.launch {
+                    GitTrackRepository.updateDeveloperMuteInFirestore(dev.username, dev.isMuted)
+                }
                 val status = if (dev.isMuted) "Muted alerts for @${dev.username}" else "Alerts enabled for @${dev.username}"
                 Toast.makeText(requireContext(), status, Toast.LENGTH_SHORT).show()
             },
@@ -80,6 +69,9 @@ class ManageFragment : Fragment() {
                 trackedDevelopers.removeAt(position)
                 adapter.notifyItemRemoved(position)
                 updateHeaderCounts()
+                viewLifecycleOwner.lifecycleScope.launch {
+                    GitTrackRepository.removeTrackedDeveloperFromFirestore(dev.username)
+                }
                 Toast.makeText(requireContext(), "Removed @${dev.username}", Toast.LENGTH_SHORT).show()
             }
         )
@@ -87,9 +79,7 @@ class ManageFragment : Fragment() {
         rvTrackedDevelopers.layoutManager = LinearLayoutManager(requireContext())
         rvTrackedDevelopers.adapter = adapter
 
-        view.findViewById<View>(R.id.btnAddDeveloper).setOnClickListener {
-            addDeveloperFromInput()
-        }
+        btnAddDeveloper.setOnClickListener { addDeveloperFromInput() }
 
         etGithubUsername.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
@@ -100,7 +90,35 @@ class ManageFragment : Fragment() {
             }
         }
 
-        updateHeaderCounts()
+        loadTrackedDevelopers()
+    }
+
+    private fun loadTrackedDevelopers() {
+        tvTrackedSubtitle.text = "Syncing tracked network..."
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val savedList = GitTrackRepository.getTrackedDevelopersFromFirestore()
+            if (!isAdded) return@launch
+
+            val hydrated = savedList.map { (username, isMuted) ->
+                async {
+                    val stats = GitTrackRepository.fetchUserStats(username)
+                    TrackedDeveloper(
+                        username = stats?.username ?: username,
+                        streakDays = stats?.currentStreak ?: 0,
+                        latestRepo = stats?.latestRepo ?: "GitHub profile",
+                        avatarUrl = stats?.avatarUrl ?: "https://github.com/$username.png",
+                        isMuted = isMuted
+                    )
+                }
+            }.awaitAll()
+
+            if (!isAdded) return@launch
+            trackedDevelopers.clear()
+            trackedDevelopers.addAll(hydrated)
+            adapter.notifyDataSetChanged()
+            updateHeaderCounts()
+        }
     }
 
     private fun addDeveloperFromInput() {
@@ -117,28 +135,43 @@ class ManageFragment : Fragment() {
             return
         }
 
-        val alreadyExists = trackedDevelopers.any { it.username.equals(rawInput, ignoreCase = true) }
-        if (alreadyExists) {
+        if (trackedDevelopers.any { it.username.equals(rawInput, ignoreCase = true) }) {
             Toast.makeText(requireContext(), "@$rawInput is already tracked", Toast.LENGTH_SHORT).show()
             return
         }
 
-        val nextAvatar = avatarPool[trackedDevelopers.size % avatarPool.size]
-        val newDev = TrackedDeveloper(
-            username = rawInput,
-            streakDays = 0,
-            latestRepo = "syncing activity...",
-            avatarRes = nextAvatar,
-            isMuted = false
-        )
+        btnAddDeveloper.isEnabled = false
+        tvTrackedSubtitle.text = "Verifying @$rawInput on GitHub..."
 
-        trackedDevelopers.add(0, newDev)
-        adapter.notifyItemInserted(0)
-        rvTrackedDevelopers.scrollToPosition(0)
-        etGithubUsername.text.clear()
-        hideKeyboard()
-        updateHeaderCounts()
-        Toast.makeText(requireContext(), "Now tracking @$rawInput", Toast.LENGTH_SHORT).show()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val stats = GitTrackRepository.fetchUserStats(rawInput, forceRefresh = true)
+            if (!isAdded) return@launch
+            btnAddDeveloper.isEnabled = true
+
+            if (stats == null) {
+                updateHeaderCounts()
+                Toast.makeText(requireContext(), "GitHub user @$rawInput not found", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            GitTrackRepository.addTrackedDeveloperToFirestore(stats.username)
+
+            val newDev = TrackedDeveloper(
+                username = stats.username,
+                streakDays = stats.currentStreak,
+                latestRepo = stats.latestRepo,
+                avatarUrl = stats.avatarUrl,
+                isMuted = false
+            )
+
+            trackedDevelopers.add(0, newDev)
+            adapter.notifyItemInserted(0)
+            rvTrackedDevelopers.scrollToPosition(0)
+            etGithubUsername.text.clear()
+            hideKeyboard()
+            updateHeaderCounts()
+            Toast.makeText(requireContext(), "Now tracking @${stats.username}", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun updateHeaderCounts() {
@@ -185,7 +218,11 @@ class ManageFragment : Fragment() {
         override fun onBindViewHolder(holder: DevViewHolder, position: Int) {
             val dev = items[position]
 
-            holder.ivDevAvatar.setImageResource(dev.avatarRes)
+            holder.ivDevAvatar.load(dev.avatarUrl) {
+                crossfade(true)
+                placeholder(R.drawable.avatar_2)
+                error(R.drawable.avatar_2)
+            }
             holder.tvDevUsername.text = dev.username
             holder.tvDevMeta.text = "${dev.streakDays}d • ${dev.latestRepo}"
 

@@ -117,6 +117,7 @@
                     app:strokeWidth="1dp">
 
                     <ImageView
+                        android:id="@+id/ivHeaderAvatar"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:scaleType="centerCrop"
@@ -184,6 +185,7 @@
                         app:tint="#FDBA74" />
 
                     <TextView
+                        android:id="@+id/tvStreakGrowthText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
@@ -194,15 +196,18 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Icon Card -->
+                <!-- Icon Card (Tap to force-refresh live stats) -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardStreakIcon"
                     android:layout_width="56dp"
                     android:layout_height="56dp"
+                    android:clickable="true"
+                    android:focusable="true"
                     app:cardBackgroundColor="#1A39FF88"
                     app:cardCornerRadius="16dp"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
+                    app:rippleColor="#3339FF88"
                     app:strokeColor="#3339FF88"
                     app:strokeWidth="1dp">
 
@@ -216,6 +221,7 @@
 
                 <!-- Best: 63d (Centered under Icon) -->
                 <TextView
+                    android:id="@+id/tvBestStreak"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
@@ -238,6 +244,7 @@
 
                 <!-- 7 Day Layout (Vector Checkmarks) -->
                 <LinearLayout
+                    android:id="@+id/layoutWeekStrip"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
@@ -486,6 +493,7 @@
                             app:tint="#3B82F6" />
 
                         <TextView
+                            android:id="@+id/tvStatCommits"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
@@ -529,6 +537,7 @@
                             android:src="@drawable/ic_git_pull_request" />
 
                         <TextView
+                            android:id="@+id/tvStatPrs"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
@@ -572,6 +581,7 @@
                             app:tint="#FBBF24" />
 
                         <TextView
+                            android:id="@+id/tvStatStars"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
@@ -624,6 +634,7 @@
                         app:strokeColor="#0B0D12"
                         app:strokeWidth="2dp">
                         <ImageView
+                            android:id="@+id/ivClusterAvatar1"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:scaleType="centerCrop"
@@ -638,6 +649,7 @@
                         app:strokeColor="#0B0D12"
                         app:strokeWidth="2dp">
                         <ImageView
+                            android:id="@+id/ivClusterAvatar2"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:scaleType="centerCrop"
@@ -652,6 +664,7 @@
                         app:strokeColor="#0B0D12"
                         app:strokeWidth="2dp">
                         <ImageView
+                            android:id="@+id/ivClusterAvatar3"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:scaleType="centerCrop"
@@ -683,6 +696,7 @@
                 app:strokeWidth="1dp">
 
                 <LinearLayout
+                    android:id="@+id/layoutFriendsFeedContainer"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"

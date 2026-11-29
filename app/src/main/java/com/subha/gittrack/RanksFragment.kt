@@ -7,15 +7,19 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.annotation.DrawableRes
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil.load
 import com.google.android.material.card.MaterialCardView
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 
 data class RankedDeveloper(
     val username: String,
-    @DrawableRes val avatarRes: Int,
+    val avatarUrl: String,
     val streakDays: Int,
     val weeklyCommits: Int,
     val monthlyCommits: Int,
@@ -28,6 +32,7 @@ class RanksFragment : Fragment() {
     private enum class Timeframe { WEEKLY, MONTHLY, ALL_TIME }
 
     private var activeTimeframe = Timeframe.WEEKLY
+    private var developers: List<RankedDeveloper> = emptyList()
 
     private lateinit var tvRanksSubtitle: TextView
     private lateinit var tvYourRankBadge: TextView
@@ -50,14 +55,6 @@ class RanksFragment : Fragment() {
     private lateinit var tvPodium3Score: TextView
 
     private lateinit var adapter: LeaderboardAdapter
-
-    private val developers = listOf(
-        RankedDeveloper("You", R.drawable.avatar_1, 47, 54, 198, 1284, isCurrentUser = true),
-        RankedDeveloper("alex_rust", R.drawable.avatar_4, 31, 68, 184, 1140),
-        RankedDeveloper("marcus_dev", R.drawable.avatar_2, 24, 41, 162, 982),
-        RankedDeveloper("sarah.codes", R.drawable.avatar_3, 19, 36, 145, 876),
-        RankedDeveloper("dev_kiran", R.drawable.avatar_1, 8, 22, 94, 540)
-    )
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -99,7 +96,50 @@ class RanksFragment : Fragment() {
         tabMonthly.setOnClickListener { selectTimeframe(Timeframe.MONTHLY) }
         tabAllTime.setOnClickListener { selectTimeframe(Timeframe.ALL_TIME) }
 
-        selectTimeframe(Timeframe.WEEKLY)
+        loadLiveLeaderboard()
+    }
+
+    private fun loadLiveLeaderboard() {
+        tvRanksSubtitle.text = "Syncing live leaderboard..."
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ownHandle = GitTrackRepository.getConnectedGithubHandle(requireContext())
+            val trackedHandles = GitTrackRepository.getTrackedDevelopersFromFirestore().map { it.first }
+
+            val allHandles = buildList {
+                if (ownHandle.isNotBlank()) add(ownHandle)
+                trackedHandles.forEach { friend ->
+                    if (none { it.equals(friend, ignoreCase = true) }) add(friend)
+                }
+            }
+
+            if (allHandles.isEmpty()) {
+                if (!isAdded) return@launch
+                tvRanksSubtitle.text = "Link GitHub in Profile & add friends in Manage"
+                tvYourRankBadge.text = "NO DATA"
+                return@launch
+            }
+
+            val loaded = allHandles.map { handle ->
+                async {
+                    val stats = GitTrackRepository.fetchUserStats(handle) ?: return@async null
+                    val isMe = ownHandle.isNotBlank() && stats.username.equals(ownHandle, ignoreCase = true)
+                    RankedDeveloper(
+                        username = stats.username,
+                        avatarUrl = stats.avatarUrl,
+                        streakDays = stats.currentStreak,
+                        weeklyCommits = stats.commitsWeek,
+                        monthlyCommits = stats.commitsMonth,
+                        allTimeCommits = stats.commitsYear,
+                        isCurrentUser = isMe
+                    )
+                }
+            }.awaitAll().filterNotNull()
+
+            if (!isAdded) return@launch
+            developers = loaded
+            selectTimeframe(activeTimeframe)
+        }
     }
 
     private fun selectTimeframe(timeframe: Timeframe) {
@@ -120,21 +160,33 @@ class RanksFragment : Fragment() {
         val userRank = sorted.indexOfFirst { it.isCurrentUser } + 1
         tvYourRankBadge.text = if (userRank > 0) "RANK #$userRank" else "UNRANKED"
 
-        if (sorted.size >= 3) {
-            ivPodium1Avatar.setImageResource(sorted[0].avatarRes)
-            tvPodium1Name.text = sorted[0].username
-            tvPodium1Score.text = "${scoreFor(sorted[0], timeframe)}"
-
-            ivPodium2Avatar.setImageResource(sorted[1].avatarRes)
-            tvPodium2Name.text = sorted[1].username
-            tvPodium2Score.text = "${scoreFor(sorted[1], timeframe)}"
-
-            ivPodium3Avatar.setImageResource(sorted[2].avatarRes)
-            tvPodium3Name.text = sorted[2].username
-            tvPodium3Score.text = "${scoreFor(sorted[2], timeframe)}"
-        }
+        bindPodiumSlot(sorted.getOrNull(0), ivPodium1Avatar, tvPodium1Name, tvPodium1Score, timeframe)
+        bindPodiumSlot(sorted.getOrNull(1), ivPodium2Avatar, tvPodium2Name, tvPodium2Score, timeframe)
+        bindPodiumSlot(sorted.getOrNull(2), ivPodium3Avatar, tvPodium3Name, tvPodium3Score, timeframe)
 
         adapter.submitData(sorted, timeframe)
+    }
+
+    private fun bindPodiumSlot(
+        dev: RankedDeveloper?,
+        avatar: ImageView,
+        name: TextView,
+        score: TextView,
+        timeframe: Timeframe
+    ) {
+        if (dev == null) {
+            avatar.setImageResource(R.drawable.avatar_1)
+            name.text = "—"
+            score.text = "0"
+            return
+        }
+        avatar.load(dev.avatarUrl) {
+            crossfade(true)
+            placeholder(R.drawable.avatar_1)
+            error(R.drawable.avatar_1)
+        }
+        name.text = if (dev.isCurrentUser) "You" else dev.username
+        score.text = "${scoreFor(dev, timeframe)}"
     }
 
     private fun scoreFor(dev: RankedDeveloper, timeframe: Timeframe): Int {
@@ -197,7 +249,11 @@ class RanksFragment : Fragment() {
                 }
             )
 
-            holder.ivRankAvatar.setImageResource(dev.avatarRes)
+            holder.ivRankAvatar.load(dev.avatarUrl) {
+                crossfade(true)
+                placeholder(R.drawable.avatar_1)
+                error(R.drawable.avatar_1)
+            }
             holder.tvRankUsername.text = dev.username
             holder.tvRankStreak.text = "${dev.streakDays}d streak"
             holder.tvRankCommits.text = "${scoreFor(dev, timeframe)}"

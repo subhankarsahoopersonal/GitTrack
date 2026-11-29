@@ -10,26 +10,30 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import coil.load
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.launch
 
 class SettingsFragment : Fragment() {
 
     private companion object {
         const val PREFS_NAME = "gittrack_prefs"
-        const val KEY_GITHUB_HANDLE = "connected_github_handle"
         const val KEY_FRIEND_ALERTS = "fcm_friend_alerts"
         const val KEY_STREAK_GUARD = "fcm_streak_guard"
         const val KEY_WEEKLY_DIGEST = "fcm_weekly_digest"
     }
 
+    private lateinit var ivProfileAvatar: ImageView
     private lateinit var etOwnGithubHandle: EditText
     private lateinit var tvGithubConnectionStatus: TextView
     private lateinit var btnSignOut: View
@@ -47,82 +51,81 @@ class SettingsFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val prefs = requireContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        ivProfileAvatar = view.findViewById(R.id.ivProfileAvatar)
+        etOwnGithubHandle = view.findViewById(R.id.etOwnGithubHandle)
+        tvGithubConnectionStatus = view.findViewById(R.id.tvGithubConnectionStatus)
+        btnSignOut = view.findViewById(R.id.btnSignOut)
+        tvSignOutLabel = view.findViewById(R.id.tvSignOutLabel)
 
-        // 1. Populate Firebase Auth user profile
         val currentUser = FirebaseAuth.getInstance().currentUser
         view.findViewById<TextView>(R.id.tvProfileName).text =
             currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "GitTrack Developer"
         view.findViewById<TextView>(R.id.tvProfileEmail).text =
             currentUser?.email ?: "Not signed in"
 
-        // 2. Connected GitHub Account
-        etOwnGithubHandle = view.findViewById(R.id.etOwnGithubHandle)
-        tvGithubConnectionStatus = view.findViewById(R.id.tvGithubConnectionStatus)
+        currentUser?.photoUrl?.let { uri ->
+            ivProfileAvatar.load(uri) {
+                crossfade(true)
+                placeholder(R.drawable.avatar_1)
+                error(R.drawable.avatar_1)
+            }
+        }
 
-        val savedHandle = prefs.getString(KEY_GITHUB_HANDLE, "").orEmpty()
-        etOwnGithubHandle.setText(savedHandle)
-        updateGithubStatusText(savedHandle)
+        // Load connected GitHub handle from Firestore / cache
+        viewLifecycleOwner.lifecycleScope.launch {
+            val savedHandle = GitTrackRepository.getConnectedGithubHandle(requireContext())
+            if (!isAdded) return@launch
+            etOwnGithubHandle.setText(savedHandle)
+            updateGithubStatusText(savedHandle)
+            if (savedHandle.isNotBlank()) {
+                ivProfileAvatar.load("https://github.com/$savedHandle.png") {
+                    crossfade(true)
+                    placeholder(R.drawable.avatar_1)
+                    error(R.drawable.avatar_1)
+                }
+            }
+        }
 
         view.findViewById<View>(R.id.btnSaveGithubHandle).setOnClickListener {
-            saveGithubHandle(prefs)
+            saveGithubHandle()
         }
 
         etOwnGithubHandle.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
-                saveGithubHandle(prefs)
+                saveGithubHandle()
                 true
             } else {
                 false
             }
         }
 
-        // 3. FCM Notification Toggles
-        val switchFriendAlerts = view.findViewById<SwitchMaterial>(R.id.switchFriendAlerts)
-        val switchStreakGuard = view.findViewById<SwitchMaterial>(R.id.switchStreakGuard)
-        val switchWeeklyDigest = view.findViewById<SwitchMaterial>(R.id.switchWeeklyDigest)
-
         setupFcmToggle(
-            switch = switchFriendAlerts,
-            prefKey = KEY_FRIEND_ALERTS,
-            fcmTopic = "friend_alerts",
-            defaultEnabled = true,
-            label = "Friend alerts",
-            prefs = prefs
+            view.findViewById(R.id.switchFriendAlerts),
+            KEY_FRIEND_ALERTS, "friend_alerts", true, "Friend alerts", prefs
         )
         setupFcmToggle(
-            switch = switchStreakGuard,
-            prefKey = KEY_STREAK_GUARD,
-            fcmTopic = "streak_guard",
-            defaultEnabled = true,
-            label = "Daily Streak Guard",
-            prefs = prefs
+            view.findViewById(R.id.switchStreakGuard),
+            KEY_STREAK_GUARD, "streak_guard", true, "Daily Streak Guard", prefs
         )
         setupFcmToggle(
-            switch = switchWeeklyDigest,
-            prefKey = KEY_WEEKLY_DIGEST,
-            fcmTopic = "weekly_digest",
-            defaultEnabled = false,
-            label = "Weekly digest",
-            prefs = prefs
+            view.findViewById(R.id.switchWeeklyDigest),
+            KEY_WEEKLY_DIGEST, "weekly_digest", false, "Weekly digest", prefs
         )
 
-        // 4. Sign Out (Firebase Auth + GoogleSignInClient)
-        btnSignOut = view.findViewById(R.id.btnSignOut)
-        tvSignOutLabel = view.findViewById(R.id.tvSignOutLabel)
-
-        btnSignOut.setOnClickListener {
-            performSignOut()
-        }
+        btnSignOut.setOnClickListener { performSignOut() }
     }
 
-    private fun saveGithubHandle(prefs: android.content.SharedPreferences) {
+    private fun saveGithubHandle() {
         val cleaned = etOwnGithubHandle.text.toString().trim().removePrefix("@")
 
         if (cleaned.isEmpty()) {
-            prefs.edit().remove(KEY_GITHUB_HANDLE).apply()
-            updateGithubStatusText("")
-            hideKeyboard()
-            Toast.makeText(requireContext(), "GitHub handle disconnected", Toast.LENGTH_SHORT).show()
+            viewLifecycleOwner.lifecycleScope.launch {
+                GitTrackRepository.saveConnectedGithubHandle(requireContext(), "")
+                if (!isAdded) return@launch
+                updateGithubStatusText("")
+                hideKeyboard()
+                Toast.makeText(requireContext(), "GitHub handle disconnected", Toast.LENGTH_SHORT).show()
+            }
             return
         }
 
@@ -132,19 +135,39 @@ class SettingsFragment : Fragment() {
             return
         }
 
-        prefs.edit().putString(KEY_GITHUB_HANDLE, cleaned).apply()
-        etOwnGithubHandle.setText(cleaned)
-        updateGithubStatusText(cleaned)
-        hideKeyboard()
-        Toast.makeText(requireContext(), "Connected @$cleaned", Toast.LENGTH_SHORT).show()
+        tvGithubConnectionStatus.text = "Verifying @$cleaned on GitHub..."
+        tvGithubConnectionStatus.setTextColor(Color.parseColor("#9CA3AF"))
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val stats = GitTrackRepository.fetchUserStats(cleaned, forceRefresh = true)
+            if (!isAdded) return@launch
+
+            if (stats == null) {
+                tvGithubConnectionStatus.text = "Could not find @$cleaned on GitHub"
+                tvGithubConnectionStatus.setTextColor(Color.parseColor("#F87171"))
+                Toast.makeText(requireContext(), "GitHub user @$cleaned not found", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            GitTrackRepository.saveConnectedGithubHandle(requireContext(), stats.username)
+            etOwnGithubHandle.setText(stats.username)
+            updateGithubStatusText(stats.username)
+            ivProfileAvatar.load(stats.avatarUrl) {
+                crossfade(true)
+                placeholder(R.drawable.avatar_1)
+                error(R.drawable.avatar_1)
+            }
+            hideKeyboard()
+            Toast.makeText(requireContext(), "Connected @${stats.username}", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun updateGithubStatusText(handle: String) {
         if (handle.isNotBlank()) {
-            tvGithubConnectionStatus.text = "● Connected as @$handle"
+            tvGithubConnectionStatus.text = "● Connected as @$handle (synced with Firestore)"
             tvGithubConnectionStatus.setTextColor(Color.parseColor("#39FF88"))
         } else {
-            tvGithubConnectionStatus.text = "Not linked yet • Add your handle to sync personal stats"
+            tvGithubConnectionStatus.text = "Not linked yet • Add your handle to sync live stats"
             tvGithubConnectionStatus.setTextColor(Color.parseColor("#9CA3AF"))
         }
     }
@@ -157,25 +180,6 @@ class SettingsFragment : Fragment() {
         label: String,
         prefs: android.content.SharedPreferences
     ) {
-        styleSwitch(switch)
-        switch.isChecked = prefs.getBoolean(prefKey, defaultEnabled)
-
-        switch.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean(prefKey, isChecked).apply()
-
-            val messaging = FirebaseMessaging.getInstance()
-            if (isChecked) {
-                messaging.subscribeToTopic(fcmTopic)
-            } else {
-                messaging.unsubscribeFromTopic(fcmTopic)
-            }
-
-            val state = if (isChecked) "enabled" else "paused"
-            Toast.makeText(requireContext(), "$label $state", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun styleSwitch(switch: SwitchMaterial) {
         val states = arrayOf(
             intArrayOf(android.R.attr.state_checked),
             intArrayOf(-android.R.attr.state_checked)
@@ -188,27 +192,38 @@ class SettingsFragment : Fragment() {
             states,
             intArrayOf(Color.parseColor("#39FF88"), Color.parseColor("#1F2937"))
         )
+
+        switch.isChecked = prefs.getBoolean(prefKey, defaultEnabled)
+
+        switch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(prefKey, isChecked).apply()
+            val messaging = FirebaseMessaging.getInstance()
+            if (isChecked) messaging.subscribeToTopic(fcmTopic) else messaging.unsubscribeFromTopic(fcmTopic)
+
+            viewLifecycleOwner.lifecycleScope.launch {
+                GitTrackRepository.saveNotificationPreference(prefKey, isChecked)
+            }
+
+            val state = if (isChecked) "enabled" else "paused"
+            Toast.makeText(requireContext(), "$label $state", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun performSignOut() {
         btnSignOut.isEnabled = false
         tvSignOutLabel.text = "Signing out..."
 
-        // 1. Clear Firebase Auth session
+        GitTrackRepository.clearCache()
         FirebaseAuth.getInstance().signOut()
 
-        // 2. Clear Google Sign-In cached account so account picker appears on next login
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestIdToken(getString(R.string.my_web_client_id))
             .requestEmail()
             .build()
 
-        val googleSignInClient = GoogleSignIn.getClient(requireActivity(), gso)
-        googleSignInClient.signOut().addOnCompleteListener {
+        GoogleSignIn.getClient(requireActivity(), gso).signOut().addOnCompleteListener {
             if (!isAdded) return@addOnCompleteListener
-
             Toast.makeText(requireContext(), "Signed out successfully", Toast.LENGTH_SHORT).show()
-
             val navController = findNavController()
             if (navController.currentDestination?.id == R.id.settingsFragment) {
                 navController.navigate(R.id.action_settingsFragment_to_authFragment)

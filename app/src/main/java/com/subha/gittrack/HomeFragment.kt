@@ -1,15 +1,40 @@
 package com.subha.gittrack
 
+import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.IdRes
+import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import coil.load
+import com.google.android.material.card.MaterialCardView
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 class HomeFragment : Fragment() {
+
+    private lateinit var ivHeaderAvatar: ImageView
+    private lateinit var tvStreakDays: TextView
+    private lateinit var tvStreakGrowthText: TextView
+    private lateinit var tvBestStreak: TextView
+    private lateinit var layoutWeekStrip: LinearLayout
+    private lateinit var tvStatCommits: TextView
+    private lateinit var tvStatPrs: TextView
+    private lateinit var tvStatStars: TextView
+    private lateinit var clusterAvatars: List<ImageView>
+    private lateinit var layoutFriendsFeedContainer: LinearLayout
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -22,8 +47,23 @@ class HomeFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        ivHeaderAvatar = view.findViewById(R.id.ivHeaderAvatar)
+        tvStreakDays = view.findViewById(R.id.tvStreakDays)
+        tvStreakGrowthText = view.findViewById(R.id.tvStreakGrowthText)
+        tvBestStreak = view.findViewById(R.id.tvBestStreak)
+        layoutWeekStrip = view.findViewById(R.id.layoutWeekStrip)
+        tvStatCommits = view.findViewById(R.id.tvStatCommits)
+        tvStatPrs = view.findViewById(R.id.tvStatPrs)
+        tvStatStars = view.findViewById(R.id.tvStatStars)
+        clusterAvatars = listOf(
+            view.findViewById(R.id.ivClusterAvatar1),
+            view.findViewById(R.id.ivClusterAvatar2),
+            view.findViewById(R.id.ivClusterAvatar3)
+        )
+        layoutFriendsFeedContainer = view.findViewById(R.id.layoutFriendsFeedContainer)
+
         view.findViewById<View>(R.id.btnNotifications).setOnClickListener {
-            Toast.makeText(requireContext(), "Notifications coming soon", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Manage alert toggles in Profile", Toast.LENGTH_SHORT).show()
         }
 
         view.findViewById<View>(R.id.btnHeaderProfile).setOnClickListener {
@@ -33,6 +73,262 @@ class HomeFragment : Fragment() {
         view.findViewById<View>(R.id.tvSeeAllFriends).setOnClickListener {
             navigateSafely(R.id.action_homeFragment_to_manageFragment)
         }
+
+        // Tap the green streak icon card to force-refresh live GitHub data
+        view.findViewById<View>(R.id.cardStreakIcon).setOnClickListener {
+            Toast.makeText(requireContext(), "Refreshing live GitHub data...", Toast.LENGTH_SHORT).show()
+            loadDashboardData(forceRefresh = true)
+        }
+
+        loadDashboardData(forceRefresh = false)
+    }
+
+    private fun loadDashboardData(forceRefresh: Boolean) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val handle = GitTrackRepository.getConnectedGithubHandle(requireContext())
+            val trackedPairs = GitTrackRepository.getTrackedDevelopersFromFirestore()
+            val trackedUsernames = trackedPairs.map { it.first }
+
+            val myStatsDeferred = async {
+                if (handle.isNotBlank()) GitTrackRepository.fetchUserStats(handle, forceRefresh) else null
+            }
+            val feedDeferred = async {
+                GitTrackRepository.fetchFriendsFeed(trackedUsernames, forceRefresh)
+            }
+
+            // Update overlapping avatar cluster immediately using tracked handles
+            bindAvatarCluster(trackedUsernames)
+
+            val stats = myStatsDeferred.await()
+            if (isAdded) {
+                if (stats != null) {
+                    bindUserStats(stats)
+                } else if (handle.isBlank()) {
+                    tvStreakDays.text = "--"
+                    tvBestStreak.text = "Best: --"
+                    tvStreakGrowthText.text = "Link GitHub in Profile"
+                    tvStatCommits.text = "--"
+                    tvStatPrs.text = "--"
+                    tvStatStars.text = "--"
+                }
+            }
+
+            val feedEvents = feedDeferred.await()
+            if (isAdded) {
+                bindFriendsFeed(feedEvents, trackedUsernames.isEmpty())
+            }
+        }
+    }
+
+    private fun bindUserStats(stats: GitHubUserStats) {
+        val formatter = NumberFormat.getIntegerInstance(Locale.US)
+
+        ivHeaderAvatar.load(stats.avatarUrl) {
+            crossfade(true)
+            placeholder(R.drawable.avatar_1)
+            error(R.drawable.avatar_1)
+        }
+
+        tvStreakDays.text = stats.currentStreak.toString()
+        tvBestStreak.text = "Best: ${stats.bestStreak}d"
+
+        val sign = if (stats.growthPercent >= 0) "+" else ""
+        tvStreakGrowthText.text = "$sign${stats.growthPercent}% vs last month"
+
+        tvStatCommits.text = formatter.format(stats.commitsYear)
+        tvStatPrs.text = formatter.format(stats.prsMerged)
+        tvStatStars.text = formatter.format(stats.starsEarned)
+
+        if (stats.contributions.size >= 7) {
+            renderWeekStrip(stats.contributions.takeLast(7))
+        }
+    }
+
+    private fun renderWeekStrip(lastSevenDays: List<ContributionDay>) {
+        layoutWeekStrip.removeAllViews()
+        val monoFont = ResourcesCompat.getFont(requireContext(), R.font.jetbrains_mono)
+        val groteskFont = ResourcesCompat.getFont(requireContext(), R.font.space_grotesk)
+        val boxSize = dpToPx(28)
+        val iconSize = dpToPx(16)
+        val marginTop = dpToPx(6)
+        val cornerRadius = dpToPx(8).toFloat()
+
+        lastSevenDays.forEachIndexed { index, day ->
+            val isToday = index == lastSevenDays.lastIndex
+            val col = LinearLayout(requireContext()).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                gravity = Gravity.CENTER
+                orientation = LinearLayout.VERTICAL
+            }
+
+            val dayLabel = TextView(requireContext()).apply {
+                text = GitTrackRepository.getDayInitial(day.date)
+                textSize = 11f
+                typeface = monoFont
+                setTextColor(Color.parseColor(if (isToday) "#39FF88" else "#6B7280"))
+            }
+            col.addView(dayLabel)
+
+            if (isToday && day.count == 0) {
+                val dashedBox = FrameLayout(requireContext()).apply {
+                    layoutParams = LinearLayout.LayoutParams(boxSize, boxSize).apply { topMargin = marginTop }
+                    setBackgroundResource(R.drawable.bg_dashed_sunday)
+                }
+                val qMark = TextView(requireContext()).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    typeface = groteskFont
+                    text = "?"
+                    textSize = 14f
+                    setTextColor(Color.parseColor("#39FF88"))
+                }
+                dashedBox.addView(qMark)
+                col.addView(dashedBox)
+            } else {
+                val card = MaterialCardView(requireContext()).apply {
+                    layoutParams = LinearLayout.LayoutParams(boxSize, boxSize).apply { topMargin = marginTop }
+                    radius = cornerRadius
+                    strokeWidth = if (day.count > 0) 0 else dpToPx(1)
+                    strokeColor = Color.parseColor("#1AFFFFFF")
+                    setCardBackgroundColor(
+                        Color.parseColor(if (day.count > 0) "#39FF88" else "#161B22")
+                    )
+                }
+                if (day.count > 0) {
+                    val check = ImageView(requireContext()).apply {
+                        layoutParams = FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER)
+                        setImageResource(R.drawable.ic_check)
+                    }
+                    card.addView(check)
+                }
+                col.addView(card)
+            }
+
+            layoutWeekStrip.addView(col)
+        }
+    }
+
+    private fun bindAvatarCluster(usernames: List<String>) {
+        val fallbacks = listOf(R.drawable.avatar_4, R.drawable.avatar_3, R.drawable.avatar_2)
+        clusterAvatars.forEachIndexed { idx, imageView ->
+            val username = usernames.getOrNull(idx)
+            if (username != null) {
+                imageView.load("https://github.com/$username.png") {
+                    crossfade(true)
+                    placeholder(fallbacks[idx])
+                    error(fallbacks[idx])
+                }
+            } else {
+                imageView.setImageResource(fallbacks[idx])
+            }
+        }
+    }
+
+    private fun bindFriendsFeed(events: List<FriendFeedEvent>, noFriendsTracked: Boolean) {
+        layoutFriendsFeedContainer.removeAllViews()
+        val monoFont = ResourcesCompat.getFont(requireContext(), R.font.jetbrains_mono)
+
+        if (events.isEmpty()) {
+            val emptyText = TextView(requireContext()).apply {
+                text = if (noFriendsTracked) {
+                    "No friends tracked yet. Tap 'See all' or the green button to add GitHub handles."
+                } else {
+                    "No recent public push or PR activity from tracked friends."
+                }
+                setTextColor(Color.parseColor("#9CA3AF"))
+                textSize = 12f
+                typeface = monoFont
+            }
+            layoutFriendsFeedContainer.addView(emptyText)
+            return
+        }
+
+        val displayEvents = events.take(4)
+        displayEvents.forEachIndexed { index, event ->
+            val row = LinearLayout(requireContext()).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                gravity = Gravity.CENTER_VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+            }
+
+            val avatarCard = MaterialCardView(requireContext()).apply {
+                layoutParams = LinearLayout.LayoutParams(dpToPx(44), dpToPx(44))
+                radius = dpToPx(12).toFloat()
+                strokeWidth = 0
+            }
+            val avatarImg = ImageView(requireContext()).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                load(event.avatarUrl) {
+                    crossfade(true)
+                    placeholder(R.drawable.avatar_2)
+                    error(R.drawable.avatar_2)
+                }
+            }
+            avatarCard.addView(avatarImg)
+            row.addView(avatarCard)
+
+            val textCol = LinearLayout(requireContext()).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dpToPx(14)
+                    marginEnd = dpToPx(8)
+                }
+                orientation = LinearLayout.VERTICAL
+            }
+
+            val tvAction = TextView(requireContext()).apply {
+                text = event.actionText
+                setTextColor(Color.parseColor("#E5E7EB"))
+                textSize = 14f
+            }
+            val tvRepo = TextView(requireContext()).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dpToPx(2) }
+                text = event.repoName
+                setTextColor(Color.parseColor(event.repoColorHex))
+                textSize = 12f
+                typeface = monoFont
+            }
+            textCol.addView(tvAction)
+            textCol.addView(tvRepo)
+            row.addView(textCol)
+
+            val tvTime = TextView(requireContext()).apply {
+                text = event.timeAgo
+                setTextColor(Color.parseColor("#9CA3AF"))
+                textSize = 11f
+                typeface = monoFont
+            }
+            row.addView(tvTime)
+
+            layoutFriendsFeedContainer.addView(row)
+
+            if (index < displayEvents.lastIndex) {
+                val divider = View(requireContext()).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dpToPx(1)
+                    ).apply {
+                        topMargin = dpToPx(16)
+                        bottomMargin = dpToPx(16)
+                    }
+                    setBackgroundColor(Color.parseColor("#0FFFFFFF"))
+                }
+                layoutFriendsFeedContainer.addView(divider)
+            }
+        }
     }
 
     private fun navigateSafely(@IdRes actionId: Int) {
@@ -41,4 +337,6 @@ class HomeFragment : Fragment() {
             navController.navigate(actionId)
         }
     }
+
+    private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
 }
