@@ -226,6 +226,8 @@ class RanksFragment : Fragment() {
             avatar.setImageResource(R.drawable.avatar_1)
             name.text = "—"
             score.text = "--"
+            avatar.setOnClickListener(null)
+            name.setOnClickListener(null)
             return
         }
         avatar.load(dev.avatarUrl) {
@@ -233,6 +235,14 @@ class RanksFragment : Fragment() {
             placeholder(R.drawable.avatar_1)
             error(R.drawable.avatar_1)
         }
+        name.text = if (dev.isCurrentUser) "You" else dev.username
+        score.text = "${scoreFor(dev, timeframe)}"
+
+        val openProfile = View.OnClickListener {
+            GitHubUrlOpener.openProfile(requireContext(), dev.username)
+        }
+        avatar.setOnClickListener(openProfile)
+        name.setOnClickListener(openProfile)
         name.text = if (dev.isCurrentUser) "You" else dev.username
         score.text = "${scoreFor(dev, timeframe)}"
     }
@@ -286,6 +296,10 @@ class RanksFragment : Fragment() {
         override fun onBindViewHolder(holder: RankViewHolder, position: Int) {
             val dev = items[position]
             val rank = position + 1
+
+            holder.cardRankRow.setOnClickListener {
+                GitHubUrlOpener.openProfile(holder.itemView.context, dev.username)
+            }
 
             holder.tvRankPosition.text = "#$rank"
             holder.tvRankPosition.setTextColor(

@@ -41,6 +41,8 @@ class HomeFragment : Fragment() {
 
     private var loadJob: Job? = null
     private var hasLoadedOnce = false
+    private var latestFeedEvents: List<FriendFeedEvent> = emptyList()
+    private var hasNoTrackedFriends = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -76,7 +78,14 @@ class HomeFragment : Fragment() {
         }
 
         view.findViewById<View>(R.id.btnNotifications).setOnClickListener {
-            Toast.makeText(requireContext(), "Manage alert toggles in Profile", Toast.LENGTH_SHORT).show()
+            NotificationsBottomSheet.show(
+                context = requireContext(),
+                events = latestFeedEvents,
+                noFriendsTracked = hasNoTrackedFriends,
+                onOpenSettings = {
+                    navigateSafely(R.id.action_homeFragment_to_settingsFragment)
+                }
+            )
         }
 
         view.findViewById<View>(R.id.btnHeaderProfile).setOnClickListener {
@@ -158,7 +167,9 @@ class HomeFragment : Fragment() {
 
                 val feedEvents = feedDeferred.await()
                 if (isAdded) {
-                    bindFriendsFeed(feedEvents, trackedUsernames.isEmpty())
+                    latestFeedEvents = feedEvents
+                    hasNoTrackedFriends = trackedUsernames.isEmpty()
+                    bindFriendsFeed(feedEvents, hasNoTrackedFriends)
                 }
             } finally {
                 if (isAdded) {
@@ -306,6 +317,19 @@ class HomeFragment : Fragment() {
         val displayEvents = events.take(4)
         displayEvents.forEachIndexed { index, event ->
             val row = LinearLayout(requireContext()).apply {
+                isClickable = true
+                isFocusable = true
+                val outValue = android.util.TypedValue()
+                requireContext().theme.resolveAttribute(
+                    android.R.attr.selectableItemBackground,
+                    outValue,
+                    true
+                )
+                setBackgroundResource(outValue.resourceId)
+                setOnClickListener {
+                    GitHubUrlOpener.openUrl(requireContext(), event.targetUrl)
+                }
+
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT

@@ -72,4 +72,7 @@ dependencies {
 
     // Encrypted local storage for optional GitHub PAT
     implementation("androidx.security:security-crypto:1.1.0")
+
+    // Chrome Custom Tabs (in-app GitHub repo & profile viewer)
+    implementation("androidx.browser:browser:1.8.0")
 }

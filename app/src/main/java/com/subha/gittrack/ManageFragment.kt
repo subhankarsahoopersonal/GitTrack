@@ -218,6 +218,10 @@ class ManageFragment : Fragment() {
         override fun onBindViewHolder(holder: DevViewHolder, position: Int) {
             val dev = items[position]
 
+            holder.cardDevRoot.setOnClickListener {
+                GitHubUrlOpener.openProfile(holder.itemView.context, dev.username)
+            }
+
             holder.ivDevAvatar.load(dev.avatarUrl) {
                 crossfade(true)
                 placeholder(R.drawable.avatar_2)

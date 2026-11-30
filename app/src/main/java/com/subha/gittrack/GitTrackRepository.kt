@@ -50,6 +50,7 @@ data class FriendFeedEvent(
     val actionText: String,
     val repoName: String,
     val repoColorHex: String,
+    val targetUrl: String,
     val timestampMillis: Long,
     val timeAgo: String
 )
@@ -436,6 +437,12 @@ object GitTrackRepository {
                 System.currentTimeMillis()
             }
 
+            val repoUrl = if (fullRepo.isNotBlank()) {
+                "https://github.com/$fullRepo"
+            } else {
+                "https://github.com/$login"
+            }
+
             when (type) {
                 "PushEvent" -> {
                     val payload = event.optJSONObject("payload")
@@ -451,6 +458,7 @@ object GitTrackRepository {
                             actionText = "$login pushed $commitCount $plural",
                             repoName = shortRepo,
                             repoColorHex = "#58A6FF",
+                            targetUrl = repoUrl,
                             timestampMillis = millis,
                             timeAgo = formatTimeAgo(millis)
                         )
@@ -458,7 +466,13 @@ object GitTrackRepository {
                 }
 
                 "PullRequestEvent" -> {
-                    val action = event.optJSONObject("payload")?.optString("action", "opened") ?: "opened"
+                    val payload = event.optJSONObject("payload")
+                    val action = payload?.optString("action", "opened") ?: "opened"
+                    val prUrl = payload?.optJSONObject("pull_request")
+                        ?.optString("html_url")
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "$repoUrl/pulls"
+
                     result.add(
                         FriendFeedEvent(
                             username = login,
@@ -466,6 +480,7 @@ object GitTrackRepository {
                             actionText = "$login $action a PR",
                             repoName = shortRepo,
                             repoColorHex = "#D08CFF",
+                            targetUrl = prUrl,
                             timestampMillis = millis,
                             timeAgo = formatTimeAgo(millis)
                         )
@@ -482,6 +497,7 @@ object GitTrackRepository {
                                 actionText = "$login created a new repo",
                                 repoName = shortRepo,
                                 repoColorHex = "#39FF88",
+                                targetUrl = repoUrl,
                                 timestampMillis = millis,
                                 timeAgo = formatTimeAgo(millis)
                             )
