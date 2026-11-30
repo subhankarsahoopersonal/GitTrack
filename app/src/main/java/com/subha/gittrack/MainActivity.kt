@@ -3,6 +3,7 @@ package com.subha.gittrack
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -41,6 +42,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         setupBottomNavigation()
+        GitTrackMessagingService.createNotificationChannels(this)
+        handleNotificationIntent(intent)
         askNotificationPermission()
     }
 
@@ -155,10 +158,32 @@ class MainActivity : AppCompatActivity() {
             }
 
             val token = task.result
+            GitTrackRepository.saveFcmTokenToFirestore(token)
             Log.d("GITHUB_TRACKER", "====================================================")
             Log.d("GITHUB_TRACKER", "YOUR FCM DEVICE TOKEN IS:")
             Log.d("GITHUB_TRACKER", token)
             Log.d("GITHUB_TRACKER", "====================================================")
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val targetTab = intent?.getStringExtra(GitTrackMessagingService.EXTRA_TARGET_TAB) ?: return
+        intent.removeExtra(GitTrackMessagingService.EXTRA_TARGET_TAB)
+
+        if (navController.currentDestination?.id == R.id.authFragment) return
+
+        when (targetTab) {
+            "streaks" -> navigateToTab(R.id.streaksFragment)
+            "manage" -> navigateToTab(R.id.manageFragment)
+            "ranks" -> navigateToTab(R.id.ranksFragment)
+            "profile" -> navigateToTab(R.id.settingsFragment)
+            else -> navigateToTab(R.id.homeFragment)
         }
     }
 }

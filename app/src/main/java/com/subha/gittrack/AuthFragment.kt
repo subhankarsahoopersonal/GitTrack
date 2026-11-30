@@ -17,6 +17,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.messaging.FirebaseMessaging
 import com.subha.gittrack.databinding.FragmentAuthBinding
 
 class AuthFragment : Fragment() {
@@ -113,6 +114,9 @@ class AuthFragment : Fragment() {
                 if (task.isSuccessful) {
                     val user = auth.currentUser
                     Toast.makeText(requireContext(), "Welcome, ${user?.email}!", Toast.LENGTH_SHORT).show()
+                    FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                        GitTrackRepository.saveFcmTokenToFirestore(token)
+                    }
                     navigateToHome()
                 } else {
                     _binding?.btnGoogleSignIn?.isEnabled = true

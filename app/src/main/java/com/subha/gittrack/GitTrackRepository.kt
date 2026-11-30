@@ -141,6 +141,23 @@ object GitTrackRepository {
         }
     }
 
+    fun saveFcmTokenToFirestore(token: String) {
+        val userId = uid ?: return
+        if (token.isBlank()) return
+
+        db.collection("users").document(userId)
+            .set(
+                mapOf(
+                    "fcmToken" to token,
+                    "fcmTokenUpdatedAt" to System.currentTimeMillis()
+                ),
+                SetOptions.merge()
+            )
+            .addOnFailureListener { e ->
+                Log.w(TAG, "Failed saving FCM token to Firestore", e)
+            }
+    }
+
     // -------------------------------------------------------------------------
     // FIRESTORE: TRACKED DEVELOPERS
     // -------------------------------------------------------------------------
