@@ -9,6 +9,10 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
@@ -40,6 +44,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        setupSystemBars()
+        GitTrackRepository.loadSavedToken(applicationContext)
 
         setupBottomNavigation()
         GitTrackMessagingService.createNotificationChannels(this)
@@ -184,6 +190,25 @@ class MainActivity : AppCompatActivity() {
             "ranks" -> navigateToTab(R.id.ranksFragment)
             "profile" -> navigateToTab(R.id.settingsFragment)
             else -> navigateToTab(R.id.homeFragment)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setupSystemBars() {
+        val darkBg = Color.parseColor("#0B0D12")
+        window.statusBarColor = darkBg
+        window.navigationBarColor = darkBg
+
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+
+        // Keeps headers & bottom nav clear of system bars on Android 14/15+
+        val rootView = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
         }
     }
 }

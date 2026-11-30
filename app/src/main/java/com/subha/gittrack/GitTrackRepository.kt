@@ -64,6 +64,54 @@ data class TrackedDeveloper(
 
 object GitTrackRepository {
 
+    @Volatile
+    private var githubPat: String? = null
+
+    fun loadSavedToken(context: Context) {
+        githubPat = SecureTokenStorage.getGithubPat(context).ifBlank { null }
+    }
+
+    fun saveGithubToken(context: Context, token: String) {
+        val cleaned = token.trim()
+        if (cleaned.isBlank()) {
+            clearGithubToken(context)
+            return
+        }
+        SecureTokenStorage.saveGithubPat(context, cleaned)
+        githubPat = cleaned
+        clearCache()
+    }
+
+    fun clearGithubToken(context: Context) {
+        SecureTokenStorage.clearGithubPat(context)
+        githubPat = null
+        clearCache()
+    }
+
+    fun hasGithubToken(context: Context): Boolean {
+        if (githubPat.isNullOrBlank()) {
+            loadSavedToken(context)
+        }
+        return !githubPat.isNullOrBlank()
+    }
+
+    suspend fun verifyGithubToken(token: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val cleaned = token.trim()
+        if (cleaned.isBlank()) return@withContext false to "Token cannot be empty"
+
+        val json = httpGetJson("https://api.github.com/rate_limit", overrideToken = cleaned)
+            ?: return@withContext false to "Invalid or expired GitHub token"
+
+        val core = json.optJSONObject("resources")?.optJSONObject("core")
+        val limit = core?.optInt("limit", 0) ?: 0
+        val remaining = core?.optInt("remaining", 0) ?: 0
+
+        if (limit >= 1000) {
+            true to "● Verified • $remaining / $limit req/hr remaining"
+        } else {
+            false to "Token did not unlock authenticated rate limits"
+        }
+    }
     private const val TAG = "GITTRACK_REPO"
     private const val PREFS_NAME = "gittrack_prefs"
     private const val KEY_GITHUB_HANDLE = "connected_github_handle"
@@ -490,15 +538,19 @@ object GitTrackRepository {
         }
     }
 
-    private fun httpGetString(url: String): String? {
-        val request = Request.Builder()
+    private fun httpGetString(url: String, overrideToken: String? = null): String? {
+        val builder = Request.Builder()
             .url(url)
             .header("User-Agent", "GitTrack-Android")
             .header("Accept", "application/vnd.github+json")
-            .build()
+
+        val tokenToUse = overrideToken ?: githubPat
+        if (url.startsWith("https://api.github.com/") && !tokenToUse.isNullOrBlank()) {
+            builder.header("Authorization", "Bearer $tokenToUse")
+        }
 
         return try {
-            httpClient.newCall(request).execute().use { response ->
+            httpClient.newCall(builder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
                     Log.w(TAG, "HTTP ${response.code} for $url")
                     return null
@@ -511,8 +563,8 @@ object GitTrackRepository {
         }
     }
 
-    private fun httpGetJson(url: String): JSONObject? {
-        val body = httpGetString(url) ?: return null
+    private fun httpGetJson(url: String, overrideToken: String? = null): JSONObject? {
+        val body = httpGetString(url, overrideToken) ?: return null
         return try {
             JSONObject(body)
         } catch (_: Exception) {

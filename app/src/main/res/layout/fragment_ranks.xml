@@ -13,404 +13,410 @@
         android:background="@drawable/bg_ambient_glow"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <androidx.core.widget.NestedScrollView
-        android:id="@+id/ranksScrollView"
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipeRefreshRanks"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:clipToPadding="false"
-        android:paddingBottom="110dp"
-        android:scrollbars="none"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <LinearLayout
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/ranksScrollView"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="20dp"
-            android:paddingTop="24dp">
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="110dp"
+            android:scrollbars="none">
 
-            <!-- 1. Header -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="vertical"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="24dp">
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="@font/space_grotesk"
-                        android:text="Leaderboard"
-                        android:textColor="#FFFFFF"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvRanksSubtitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:fontFamily="@font/jetbrains_mono"
-                        android:text="Friends circle • weekly commits"
-                        android:textColor="#9CA3AF"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#1A39FF88"
-                    app:cardCornerRadius="12dp"
-                    app:strokeColor="#3339FF88"
-                    app:strokeWidth="1dp">
-
-                    <TextView
-                        android:id="@+id/tvYourRankBadge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="@font/jetbrains_mono"
-                        android:paddingHorizontal="12dp"
-                        android:paddingVertical="6dp"
-                        android:text="RANK #2"
-                        android:textColor="#39FF88"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-                </com.google.android.material.card.MaterialCardView>
-            </LinearLayout>
-
-            <!-- 2. Timeframe Segmented Switcher -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="20dp"
-                app:cardBackgroundColor="#12161D"
-                app:cardCornerRadius="14dp"
-                app:strokeColor="#14FFFFFF"
-                app:strokeWidth="1dp">
-
+                <!-- 1. Header -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="horizontal"
-                    android:padding="4dp"
-                    android:weightSum="3">
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/tabWeekly"
+                    <LinearLayout
                         android:layout_width="0dp"
-                        android:layout_height="match_parent"
+                        android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        app:cardBackgroundColor="#39FF88"
-                        app:cardCornerRadius="10dp"
-                        app:strokeWidth="0dp">
+                        android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/tvTabWeekly"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
                             android:fontFamily="@font/space_grotesk"
-                            android:gravity="center"
-                            android:text="Weekly"
-                            android:textColor="#0B0D12"
-                            android:textSize="12sp"
+                            android:text="Leaderboard"
+                            android:textColor="#FFFFFF"
+                            android:textSize="22sp"
                             android:textStyle="bold" />
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/tabMonthly"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        app:cardBackgroundColor="@android:color/transparent"
-                        app:cardCornerRadius="10dp"
-                        app:strokeWidth="0dp">
 
                         <TextView
-                            android:id="@+id/tvTabMonthly"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:fontFamily="@font/space_grotesk"
-                            android:gravity="center"
-                            android:text="Monthly"
+                            android:id="@+id/tvRanksSubtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="@font/jetbrains_mono"
+                            android:text="Syncing live leaderboard..."
                             android:textColor="#9CA3AF"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
-                    </com.google.android.material.card.MaterialCardView>
+                            android:textSize="11sp" />
+                    </LinearLayout>
 
                     <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/tabAllTime"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        app:cardBackgroundColor="@android:color/transparent"
-                        app:cardCornerRadius="10dp"
-                        app:strokeWidth="0dp">
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:cardBackgroundColor="#1A39FF88"
+                        app:cardCornerRadius="12dp"
+                        app:strokeColor="#3339FF88"
+                        app:strokeWidth="1dp">
 
                         <TextView
-                            android:id="@+id/tvTabAllTime"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:fontFamily="@font/space_grotesk"
-                            android:gravity="center"
-                            android:text="All-Time"
-                            android:textColor="#9CA3AF"
-                            android:textSize="12sp"
+                            android:id="@+id/tvYourRankBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/jetbrains_mono"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="6dp"
+                            android:text="SYNCING"
+                            android:textColor="#39FF88"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
                     </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
 
-            <!-- 3. Top 3 Podium -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:baselineAligned="false"
-                android:gravity="bottom"
-                android:orientation="horizontal"
-                android:weightSum="3">
-
-                <!-- #2 Silver -->
+                <!-- 2. Timeframe Segmented Switcher -->
                 <com.google.android.material.card.MaterialCardView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="20dp"
                     app:cardBackgroundColor="#12161D"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#26CBD5E1"
+                    app:cardCornerRadius="14dp"
+                    app:strokeColor="#14FFFFFF"
                     app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="14dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="#2"
-                            android:textColor="#CBD5E1"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal"
+                        android:padding="4dp"
+                        android:weightSum="3">
 
                         <com.google.android.material.card.MaterialCardView
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="8dp"
-                            app:cardCornerRadius="14dp"
-                            app:strokeColor="#CBD5E1"
-                            app:strokeWidth="1.5dp">
+                            android:id="@+id/tabWeekly"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            app:cardBackgroundColor="#39FF88"
+                            app:cardCornerRadius="10dp"
+                            app:strokeWidth="0dp">
 
-                            <ImageView
-                                android:id="@+id/ivPodium2Avatar"
+                            <TextView
+                                android:id="@+id/tvTabWeekly"
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
-                                android:scaleType="centerCrop"
-                                android:src="@drawable/avatar_1" />
+                                android:fontFamily="@font/space_grotesk"
+                                android:gravity="center"
+                                android:text="Weekly"
+                                android:textColor="#0B0D12"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
                         </com.google.android.material.card.MaterialCardView>
 
-                        <TextView
-                            android:id="@+id/tvPodium2Name"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:ellipsize="end"
-                            android:fontFamily="@font/space_grotesk"
-                            android:maxLines="1"
-                            android:text="You"
-                            android:textColor="#FFFFFF"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/tabMonthly"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            app:cardBackgroundColor="@android:color/transparent"
+                            app:cardCornerRadius="10dp"
+                            app:strokeWidth="0dp">
 
-                        <TextView
-                            android:id="@+id/tvPodium2Score"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="54"
-                            android:textColor="#39FF88"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
+                            <TextView
+                                android:id="@+id/tvTabMonthly"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:fontFamily="@font/space_grotesk"
+                                android:gravity="center"
+                                android:text="Monthly"
+                                android:textColor="#9CA3AF"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/tabAllTime"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            app:cardBackgroundColor="@android:color/transparent"
+                            app:cardCornerRadius="10dp"
+                            app:strokeWidth="0dp">
+
+                            <TextView
+                                android:id="@+id/tvTabAllTime"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:fontFamily="@font/space_grotesk"
+                                android:gravity="center"
+                                android:text="All-Time"
+                                android:textColor="#9CA3AF"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </com.google.android.material.card.MaterialCardView>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- #1 Gold (Elevated Center) -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="0dp"
+                <!-- 3. Top 3 Podium -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    app:cardBackgroundColor="#161C26"
-                    app:cardCornerRadius="18dp"
-                    app:strokeColor="#4DFBBF24"
-                    app:strokeWidth="1.5dp">
+                    android:layout_marginTop="20dp"
+                    android:baselineAligned="false"
+                    android:gravity="bottom"
+                    android:orientation="horizontal"
+                    android:weightSum="3">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <!-- #2 Silver -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="18dp">
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#12161D"
+                        app:cardCornerRadius="16dp"
+                        app:strokeColor="#26CBD5E1"
+                        app:strokeWidth="1dp">
 
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:src="@drawable/ic_trophy"
-                            app:tint="#FBBF24" />
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="14dp">
 
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="52dp"
-                            android:layout_height="52dp"
-                            android:layout_marginTop="8dp"
-                            app:cardCornerRadius="16dp"
-                            app:strokeColor="#FBBF24"
-                            app:strokeWidth="2dp">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="#2"
+                                android:textColor="#CBD5E1"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="8dp"
+                                app:cardCornerRadius="14dp"
+                                app:strokeColor="#CBD5E1"
+                                app:strokeWidth="1.5dp">
+
+                                <ImageView
+                                    android:id="@+id/ivPodium2Avatar"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:scaleType="centerCrop"
+                                    android:src="@drawable/avatar_1" />
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <TextView
+                                android:id="@+id/tvPodium2Name"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:ellipsize="end"
+                                android:fontFamily="@font/space_grotesk"
+                                android:maxLines="1"
+                                android:text="—"
+                                android:textColor="#FFFFFF"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvPodium2Score"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="--"
+                                android:textColor="#39FF88"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- #1 Gold (Elevated Center) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#161C26"
+                        app:cardCornerRadius="18dp"
+                        app:strokeColor="#4DFBBF24"
+                        app:strokeWidth="1.5dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="18dp">
 
                             <ImageView
-                                android:id="@+id/ivPodium1Avatar"
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:scaleType="centerCrop"
-                                android:src="@drawable/avatar_4" />
-                        </com.google.android.material.card.MaterialCardView>
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:src="@drawable/ic_trophy"
+                                app:tint="#FBBF24" />
 
-                        <TextView
-                            android:id="@+id/tvPodium1Name"
-                            android:layout_width="wrap_content"
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="52dp"
+                                android:layout_height="52dp"
+                                android:layout_marginTop="8dp"
+                                app:cardCornerRadius="16dp"
+                                app:strokeColor="#FBBF24"
+                                app:strokeWidth="2dp">
+
+                                <ImageView
+                                    android:id="@+id/ivPodium1Avatar"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:scaleType="centerCrop"
+                                    android:src="@drawable/avatar_4" />
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <TextView
+                                android:id="@+id/tvPodium1Name"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:ellipsize="end"
+                                android:fontFamily="@font/space_grotesk"
+                                android:maxLines="1"
+                                android:text="—"
+                                android:textColor="#FFFFFF"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvPodium1Score"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="--"
+                                android:textColor="#FBBF24"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- #3 Bronze -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#12161D"
+                        app:cardCornerRadius="16dp"
+                        app:strokeColor="#26FDBA74"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:ellipsize="end"
-                            android:fontFamily="@font/space_grotesk"
-                            android:maxLines="1"
-                            android:text="alex_rust"
-                            android:textColor="#FFFFFF"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                            android:gravity="center"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="14dp">
 
-                        <TextView
-                            android:id="@+id/tvPodium1Score"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="68"
-                            android:textColor="#FBBF24"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="#3"
+                                android:textColor="#FDBA74"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
 
-                <!-- #3 Bronze -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="0dp"
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="8dp"
+                                app:cardCornerRadius="14dp"
+                                app:strokeColor="#FDBA74"
+                                app:strokeWidth="1.5dp">
+
+                                <ImageView
+                                    android:id="@+id/ivPodium3Avatar"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:scaleType="centerCrop"
+                                    android:src="@drawable/avatar_2" />
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <TextView
+                                android:id="@+id/tvPodium3Name"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:ellipsize="end"
+                                android:fontFamily="@font/space_grotesk"
+                                android:maxLines="1"
+                                android:text="—"
+                                android:textColor="#FFFFFF"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvPodium3Score"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="--"
+                                android:textColor="#39FF88"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+
+                <!-- 4. Full Standings List -->
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    app:cardBackgroundColor="#12161D"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#26FDBA74"
-                    app:strokeWidth="1dp">
+                    android:layout_marginTop="24dp"
+                    android:fontFamily="@font/jetbrains_mono"
+                    android:letterSpacing="0.08"
+                    android:text="FULL STANDINGS"
+                    android:textColor="#6B7280"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="8dp"
-                        android:paddingVertical="14dp">
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvLeaderboard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:nestedScrollingEnabled="false" />
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="#3"
-                            android:textColor="#FDBA74"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="8dp"
-                            app:cardCornerRadius="14dp"
-                            app:strokeColor="#FDBA74"
-                            app:strokeWidth="1.5dp">
-
-                            <ImageView
-                                android:id="@+id/ivPodium3Avatar"
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:scaleType="centerCrop"
-                                android:src="@drawable/avatar_2" />
-                        </com.google.android.material.card.MaterialCardView>
-
-                        <TextView
-                            android:id="@+id/tvPodium3Name"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:ellipsize="end"
-                            android:fontFamily="@font/space_grotesk"
-                            android:maxLines="1"
-                            android:text="marcus_dev"
-                            android:textColor="#FFFFFF"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvPodium3Score"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="41"
-                            android:textColor="#39FF88"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
-
-            <!-- 4. Full Standings List -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:fontFamily="@font/jetbrains_mono"
-                android:letterSpacing="0.08"
-                android:text="FULL STANDINGS"
-                android:textColor="#6B7280"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvLeaderboard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:nestedScrollingEnabled="false" />
-
-        </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
+        </androidx.core.widget.NestedScrollView>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

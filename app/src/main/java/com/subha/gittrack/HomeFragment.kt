@@ -16,8 +16,10 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import coil.load
 import com.google.android.material.card.MaterialCardView
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -25,6 +27,7 @@ import java.util.Locale
 
 class HomeFragment : Fragment() {
 
+    private lateinit var swipeRefreshHome: SwipeRefreshLayout
     private lateinit var ivHeaderAvatar: ImageView
     private lateinit var tvStreakDays: TextView
     private lateinit var tvStreakGrowthText: TextView
@@ -35,6 +38,9 @@ class HomeFragment : Fragment() {
     private lateinit var tvStatStars: TextView
     private lateinit var clusterAvatars: List<ImageView>
     private lateinit var layoutFriendsFeedContainer: LinearLayout
+
+    private var loadJob: Job? = null
+    private var hasLoadedOnce = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -47,6 +53,7 @@ class HomeFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        swipeRefreshHome = view.findViewById(R.id.swipeRefreshHome)
         ivHeaderAvatar = view.findViewById(R.id.ivHeaderAvatar)
         tvStreakDays = view.findViewById(R.id.tvStreakDays)
         tvStreakGrowthText = view.findViewById(R.id.tvStreakGrowthText)
@@ -62,6 +69,12 @@ class HomeFragment : Fragment() {
         )
         layoutFriendsFeedContainer = view.findViewById(R.id.layoutFriendsFeedContainer)
 
+        swipeRefreshHome.setColorSchemeColors(Color.parseColor("#39FF88"))
+        swipeRefreshHome.setProgressBackgroundColorSchemeColor(Color.parseColor("#161B22"))
+        swipeRefreshHome.setOnRefreshListener {
+            loadDashboardData(forceRefresh = true)
+        }
+
         view.findViewById<View>(R.id.btnNotifications).setOnClickListener {
             Toast.makeText(requireContext(), "Manage alert toggles in Profile", Toast.LENGTH_SHORT).show()
         }
@@ -74,48 +87,83 @@ class HomeFragment : Fragment() {
             navigateSafely(R.id.action_homeFragment_to_manageFragment)
         }
 
-        // Tap the green streak icon card to force-refresh live GitHub data
         view.findViewById<View>(R.id.cardStreakIcon).setOnClickListener {
-            Toast.makeText(requireContext(), "Refreshing live GitHub data...", Toast.LENGTH_SHORT).show()
             loadDashboardData(forceRefresh = true)
         }
 
+        showInitialLoadingState()
         loadDashboardData(forceRefresh = false)
     }
 
+    private fun showInitialLoadingState() {
+        tvStreakDays.text = "--"
+        tvBestStreak.text = "Best: --"
+        tvStreakGrowthText.text = "Syncing GitHub stats..."
+        tvStatCommits.text = "--"
+        tvStatPrs.text = "--"
+        tvStatStars.text = "--"
+        showFeedMessage("Syncing friend activity...")
+    }
+
     private fun loadDashboardData(forceRefresh: Boolean) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val handle = GitTrackRepository.getConnectedGithubHandle(requireContext())
-            val trackedPairs = GitTrackRepository.getTrackedDevelopersFromFirestore()
-            val trackedUsernames = trackedPairs.map { it.first }
+        loadJob?.cancel()
+        val appContext = requireContext().applicationContext
 
-            val myStatsDeferred = async {
-                if (handle.isNotBlank()) GitTrackRepository.fetchUserStats(handle, forceRefresh) else null
-            }
-            val feedDeferred = async {
-                GitTrackRepository.fetchFriendsFeed(trackedUsernames, forceRefresh)
-            }
+        loadJob = viewLifecycleOwner.lifecycleScope.launch {
+            swipeRefreshHome.isRefreshing = true
+            try {
+                val handle = GitTrackRepository.getConnectedGithubHandle(appContext)
+                val trackedPairs = GitTrackRepository.getTrackedDevelopersFromFirestore()
+                val trackedUsernames = trackedPairs.map { it.first }
 
-            // Update overlapping avatar cluster immediately using tracked handles
-            bindAvatarCluster(trackedUsernames)
-
-            val stats = myStatsDeferred.await()
-            if (isAdded) {
-                if (stats != null) {
-                    bindUserStats(stats)
-                } else if (handle.isBlank()) {
-                    tvStreakDays.text = "--"
-                    tvBestStreak.text = "Best: --"
-                    tvStreakGrowthText.text = "Link GitHub in Profile"
-                    tvStatCommits.text = "--"
-                    tvStatPrs.text = "--"
-                    tvStatStars.text = "--"
+                val myStatsDeferred = async {
+                    if (handle.isNotBlank()) GitTrackRepository.fetchUserStats(handle, forceRefresh) else null
                 }
-            }
+                val feedDeferred = async {
+                    GitTrackRepository.fetchFriendsFeed(trackedUsernames, forceRefresh)
+                }
 
-            val feedEvents = feedDeferred.await()
-            if (isAdded) {
-                bindFriendsFeed(feedEvents, trackedUsernames.isEmpty())
+                if (isAdded) {
+                    bindAvatarCluster(trackedUsernames)
+                }
+
+                val stats = myStatsDeferred.await()
+                if (isAdded) {
+                    when {
+                        stats != null -> {
+                            hasLoadedOnce = true
+                            bindUserStats(stats)
+                        }
+                        handle.isBlank() -> {
+                            tvStreakDays.text = "--"
+                            tvBestStreak.text = "Best: --"
+                            tvStreakGrowthText.text = "Link GitHub in Profile"
+                            tvStatCommits.text = "--"
+                            tvStatPrs.text = "--"
+                            tvStatStars.text = "--"
+                        }
+                        else -> {
+                            if (!hasLoadedOnce) {
+                                tvStreakGrowthText.text = "Offline or rate-limited • pull to retry"
+                            } else if (forceRefresh) {
+                                Toast.makeText(
+                                    requireContext(),
+                                    "Could not refresh — check internet or GitHub PAT",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                }
+
+                val feedEvents = feedDeferred.await()
+                if (isAdded) {
+                    bindFriendsFeed(feedEvents, trackedUsernames.isEmpty())
+                }
+            } finally {
+                if (isAdded) {
+                    swipeRefreshHome.isRefreshing = false
+                }
             }
         }
     }
@@ -228,22 +276,30 @@ class HomeFragment : Fragment() {
         }
     }
 
+    private fun showFeedMessage(message: String) {
+        layoutFriendsFeedContainer.removeAllViews()
+        val monoFont = ResourcesCompat.getFont(requireContext(), R.font.jetbrains_mono)
+        val tv = TextView(requireContext()).apply {
+            text = message
+            setTextColor(Color.parseColor("#9CA3AF"))
+            textSize = 12f
+            typeface = monoFont
+        }
+        layoutFriendsFeedContainer.addView(tv)
+    }
+
     private fun bindFriendsFeed(events: List<FriendFeedEvent>, noFriendsTracked: Boolean) {
         layoutFriendsFeedContainer.removeAllViews()
         val monoFont = ResourcesCompat.getFont(requireContext(), R.font.jetbrains_mono)
 
         if (events.isEmpty()) {
-            val emptyText = TextView(requireContext()).apply {
-                text = if (noFriendsTracked) {
+            showFeedMessage(
+                if (noFriendsTracked) {
                     "No friends tracked yet. Tap 'See all' or the green button to add GitHub handles."
                 } else {
                     "No recent public push or PR activity from tracked friends."
                 }
-                setTextColor(Color.parseColor("#9CA3AF"))
-                textSize = 12f
-                typeface = monoFont
-            }
-            layoutFriendsFeedContainer.addView(emptyText)
+            )
             return
         }
 

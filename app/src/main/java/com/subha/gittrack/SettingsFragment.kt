@@ -90,13 +90,21 @@ class SettingsFragment : Fragment() {
             saveGithubHandle()
         }
 
-        etOwnGithubHandle.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                saveGithubHandle()
-                true
-            } else {
-                false
-            }
+        etGithubPat = view.findViewById(R.id.etGithubPat)
+        tvPatStatus = view.findViewById(R.id.tvPatStatus)
+        btnClearGithubPat = view.findViewById(R.id.btnClearGithubPat)
+
+        refreshPatUiState()
+
+        view.findViewById<View>(R.id.btnSaveGithubPat).setOnClickListener {
+            saveGithubPat()
+        }
+
+        btnClearGithubPat.setOnClickListener {
+            GitTrackRepository.clearGithubToken(requireContext())
+            etGithubPat.text.clear()
+            refreshPatUiState()
+            Toast.makeText(requireContext(), "GitHub token removed", Toast.LENGTH_SHORT).show()
         }
 
         setupFcmToggle(
@@ -214,6 +222,7 @@ class SettingsFragment : Fragment() {
         tvSignOutLabel.text = "Signing out..."
 
         GitTrackRepository.clearCache()
+        GitTrackRepository.clearGithubToken(requireContext())
         FirebaseAuth.getInstance().signOut()
 
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -234,5 +243,51 @@ class SettingsFragment : Fragment() {
     private fun hideKeyboard() {
         val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(etOwnGithubHandle.windowToken, 0)
+    }
+
+    private lateinit var etGithubPat: EditText
+    private lateinit var tvPatStatus: TextView
+    private lateinit var btnClearGithubPat: TextView
+
+    private fun saveGithubPat() {
+        val token = etGithubPat.text.toString().trim()
+        if (token.isEmpty()) {
+            Toast.makeText(requireContext(), "Paste a GitHub Personal Access Token first", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        tvPatStatus.text = "Verifying token with GitHub..."
+        tvPatStatus.setTextColor(Color.parseColor("#9CA3AF"))
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val (valid, message) = GitTrackRepository.verifyGithubToken(token)
+            if (!isAdded) return@launch
+
+            if (valid) {
+                GitTrackRepository.saveGithubToken(requireContext(), token)
+                etGithubPat.text.clear()
+                tvPatStatus.text = message
+                tvPatStatus.setTextColor(Color.parseColor("#39FF88"))
+                btnClearGithubPat.visibility = View.VISIBLE
+                hideKeyboard()
+                Toast.makeText(requireContext(), "5,000 req/hr API limit unlocked", Toast.LENGTH_SHORT).show()
+            } else {
+                tvPatStatus.text = message
+                tvPatStatus.setTextColor(Color.parseColor("#F87171"))
+            }
+        }
+    }
+
+    private fun refreshPatUiState() {
+        val hasToken = GitTrackRepository.hasGithubToken(requireContext())
+        if (hasToken) {
+            tvPatStatus.text = "● Encrypted on device • 5,000 req/hr active"
+            tvPatStatus.setTextColor(Color.parseColor("#39FF88"))
+            btnClearGithubPat.visibility = View.VISIBLE
+        } else {
+            tvPatStatus.text = "60 req/hr limit • Add read-only PAT for 5,000 req/hr"
+            tvPatStatus.setTextColor(Color.parseColor("#9CA3AF"))
+            btnClearGithubPat.visibility = View.GONE
+        }
     }
 }

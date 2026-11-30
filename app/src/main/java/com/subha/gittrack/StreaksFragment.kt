@@ -10,8 +10,11 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -27,6 +30,26 @@ class StreaksFragment : Fragment() {
         Color.parseColor("#39FF88")
     )
 
+    private lateinit var swipeRefreshStreaks: SwipeRefreshLayout
+    private lateinit var tvStreaksSubtitle: TextView
+    private lateinit var tvStreaksBadge: TextView
+    private lateinit var heatmapContainer: LinearLayout
+    private lateinit var hsvHeatmap: HorizontalScrollView
+    private lateinit var tvSelectedDayInfo: TextView
+
+    private lateinit var tvBreakdownCurrent: TextView
+    private lateinit var tvBreakdownBest: TextView
+    private lateinit var tvBreakdown16w: TextView
+    private lateinit var tvBreakdownDailyAvg: TextView
+
+    private lateinit var tvMilestoneTitle: TextView
+    private lateinit var tvMilestoneCount: TextView
+    private lateinit var pbMilestone: ProgressBar
+    private lateinit var tvMilestoneSub: TextView
+
+    private var loadJob: Job? = null
+    private var hasLoadedOnce = false
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -38,54 +61,108 @@ class StreaksFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val tvStreaksSubtitle = view.findViewById<TextView>(R.id.tvStreaksSubtitle)
-        val tvStreaksBadge = view.findViewById<TextView>(R.id.tvStreaksBadge)
-        val heatmapContainer = view.findViewById<LinearLayout>(R.id.heatmapContainer)
-        val hsvHeatmap = view.findViewById<HorizontalScrollView>(R.id.hsvHeatmap)
-        val tvSelectedDayInfo = view.findViewById<TextView>(R.id.tvSelectedDayInfo)
+        swipeRefreshStreaks = view.findViewById(R.id.swipeRefreshStreaks)
+        tvStreaksSubtitle = view.findViewById(R.id.tvStreaksSubtitle)
+        tvStreaksBadge = view.findViewById(R.id.tvStreaksBadge)
+        heatmapContainer = view.findViewById(R.id.heatmapContainer)
+        hsvHeatmap = view.findViewById(R.id.hsvHeatmap)
+        tvSelectedDayInfo = view.findViewById(R.id.tvSelectedDayInfo)
 
-        val tvBreakdownCurrent = view.findViewById<TextView>(R.id.tvBreakdownCurrent)
-        val tvBreakdownBest = view.findViewById<TextView>(R.id.tvBreakdownBest)
-        val tvBreakdown16w = view.findViewById<TextView>(R.id.tvBreakdown16w)
-        val tvBreakdownDailyAvg = view.findViewById<TextView>(R.id.tvBreakdownDailyAvg)
+        tvBreakdownCurrent = view.findViewById(R.id.tvBreakdownCurrent)
+        tvBreakdownBest = view.findViewById(R.id.tvBreakdownBest)
+        tvBreakdown16w = view.findViewById(R.id.tvBreakdown16w)
+        tvBreakdownDailyAvg = view.findViewById(R.id.tvBreakdownDailyAvg)
 
-        val tvMilestoneTitle = view.findViewById<TextView>(R.id.tvMilestoneTitle)
-        val tvMilestoneCount = view.findViewById<TextView>(R.id.tvMilestoneCount)
-        val pbMilestone = view.findViewById<ProgressBar>(R.id.pbMilestone)
-        val tvMilestoneSub = view.findViewById<TextView>(R.id.tvMilestoneSub)
+        tvMilestoneTitle = view.findViewById(R.id.tvMilestoneTitle)
+        tvMilestoneCount = view.findViewById(R.id.tvMilestoneCount)
+        pbMilestone = view.findViewById(R.id.pbMilestone)
+        tvMilestoneSub = view.findViewById(R.id.tvMilestoneSub)
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            val handle = GitTrackRepository.getConnectedGithubHandle(requireContext())
-            if (handle.isBlank()) {
+        swipeRefreshStreaks.setColorSchemeColors(Color.parseColor("#39FF88"))
+        swipeRefreshStreaks.setProgressBackgroundColorSchemeColor(Color.parseColor("#161B22"))
+        swipeRefreshStreaks.setOnRefreshListener {
+            loadStreaks(forceRefresh = true)
+        }
+
+        showInitialLoadingState()
+        loadStreaks(forceRefresh = false)
+    }
+
+    private fun showInitialLoadingState() {
+        tvStreaksSubtitle.text = "Syncing 16-week heatmap..."
+        tvStreaksBadge.text = "-- DAYS"
+        tvSelectedDayInfo.text = "Syncing..."
+        tvBreakdownCurrent.text = "--"
+        tvBreakdownBest.text = "--"
+        tvBreakdown16w.text = "--"
+        tvBreakdownDailyAvg.text = "--"
+        tvMilestoneTitle.text = "Consistency Badge"
+        tvMilestoneCount.text = "-- / --"
+        pbMilestone.progress = 0
+        tvMilestoneSub.text = "Loading milestone progress..."
+    }
+
+    private fun loadStreaks(forceRefresh: Boolean) {
+        loadJob?.cancel()
+        val appContext = requireContext().applicationContext
+
+        loadJob = viewLifecycleOwner.lifecycleScope.launch {
+            swipeRefreshStreaks.isRefreshing = true
+            try {
+                val handle = GitTrackRepository.getConnectedGithubHandle(appContext)
+                if (handle.isBlank()) {
+                    if (!isAdded) return@launch
+                    tvStreaksSubtitle.text = "Link your GitHub handle in Profile"
+                    tvStreaksBadge.text = "UNLINKED"
+                    tvSelectedDayInfo.text = "Not linked"
+                    tvMilestoneSub.text = "Connect your GitHub username in Profile to track streaks"
+                    return@launch
+                }
+
+                val stats = GitTrackRepository.fetchUserStats(handle, forceRefresh)
                 if (!isAdded) return@launch
-                tvStreaksSubtitle.text = "Link your GitHub handle in Profile"
-                tvSelectedDayInfo.text = "Not linked"
-                return@launch
+
+                if (stats == null) {
+                    if (!hasLoadedOnce) {
+                        tvStreaksSubtitle.text = "Offline or rate-limited • pull to retry"
+                        tvSelectedDayInfo.text = "Unavailable"
+                        tvMilestoneSub.text = "Add a read-only GitHub PAT in Profile for 5,000 req/hr"
+                    } else if (forceRefresh) {
+                        Toast.makeText(
+                            requireContext(),
+                            "Could not refresh streaks — pull to retry",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    return@launch
+                }
+
+                hasLoadedOnce = true
+                val formatter = NumberFormat.getIntegerInstance(Locale.US)
+                tvStreaksSubtitle.text = "@${stats.username} • 16-week heatmap"
+                tvStreaksBadge.text = "${stats.currentStreak} DAYS"
+                tvSelectedDayInfo.text = "Tap a square"
+
+                tvBreakdownCurrent.text = "${stats.currentStreak} days"
+                tvBreakdownBest.text = "${stats.bestStreak} days"
+                tvBreakdown16w.text = formatter.format(stats.commits16Weeks)
+                tvBreakdownDailyAvg.text = String.format(Locale.US, "%.1f / d", stats.commits16Weeks / 112.0)
+
+                val target = listOf(7, 14, 30, 50, 100, 365).firstOrNull { it > stats.currentStreak } ?: 365
+                val remaining = (target - stats.currentStreak).coerceAtLeast(0)
+                tvMilestoneTitle.text = "$target-Day Consistency Badge"
+                tvMilestoneCount.text = "${stats.currentStreak} / ${target}d"
+                pbMilestone.max = target
+                pbMilestone.progress = stats.currentStreak.coerceAtMost(target)
+                tvMilestoneSub.text = "$remaining days left to unlock • Best run: ${stats.bestStreak}d"
+
+                buildLiveHeatmap(heatmapContainer, tvSelectedDayInfo, stats.contributions.takeLast(112))
+                hsvHeatmap.post { hsvHeatmap.fullScroll(HorizontalScrollView.FOCUS_RIGHT) }
+            } finally {
+                if (isAdded) {
+                    swipeRefreshStreaks.isRefreshing = false
+                }
             }
-
-            val stats = GitTrackRepository.fetchUserStats(handle)
-            if (!isAdded || stats == null) return@launch
-
-            val formatter = NumberFormat.getIntegerInstance(Locale.US)
-            tvStreaksSubtitle.text = "@${stats.username} • 16-week heatmap"
-            tvStreaksBadge.text = "${stats.currentStreak} DAYS"
-
-            tvBreakdownCurrent.text = "${stats.currentStreak} days"
-            tvBreakdownBest.text = "${stats.bestStreak} days"
-            tvBreakdown16w.text = formatter.format(stats.commits16Weeks)
-            tvBreakdownDailyAvg.text = String.format(Locale.US, "%.1f / d", stats.commits16Weeks / 112.0)
-
-            // Dynamic milestone tier
-            val target = listOf(7, 14, 30, 50, 100, 365).firstOrNull { it > stats.currentStreak } ?: 365
-            val remaining = (target - stats.currentStreak).coerceAtLeast(0)
-            tvMilestoneTitle.text = "$target-Day Consistency Badge"
-            tvMilestoneCount.text = "${stats.currentStreak} / ${target}d"
-            pbMilestone.max = target
-            pbMilestone.progress = stats.currentStreak.coerceAtMost(target)
-            tvMilestoneSub.text = "$remaining days left to unlock • Best run: ${stats.bestStreak}d"
-
-            buildLiveHeatmap(heatmapContainer, tvSelectedDayInfo, stats.contributions.takeLast(112))
-            hsvHeatmap.post { hsvHeatmap.fullScroll(HorizontalScrollView.FOCUS_RIGHT) }
         }
     }
 

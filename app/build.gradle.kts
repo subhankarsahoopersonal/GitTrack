@@ -66,4 +66,10 @@ dependencies {
 
     // Image Loading (Coil)
     implementation("io.coil-kt:coil:2.7.0")
+
+    // Pull-to-refresh
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")
+
+    // Encrypted local storage for optional GitHub PAT
+    implementation("androidx.security:security-crypto:1.1.0")
 }

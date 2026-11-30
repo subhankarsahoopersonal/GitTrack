@@ -13,491 +13,497 @@
         android:background="@drawable/bg_ambient_glow"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <ScrollView
-        android:id="@+id/streaksScrollView"
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipeRefreshStreaks"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:clipToPadding="false"
-        android:paddingBottom="110dp"
-        android:scrollbars="none"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <LinearLayout
+        <ScrollView
+            android:id="@+id/streaksScrollView"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="20dp"
-            android:paddingTop="24dp">
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="110dp"
+            android:scrollbars="none">
 
-            <!-- 1. Header -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="vertical"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="24dp">
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="@font/space_grotesk"
-                        android:text="Streak Analytics"
-                        android:textColor="#FFFFFF"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvStreaksSubtitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:fontFamily="@font/jetbrains_mono"
-                        android:text="47d active • 16-week heatmap"
-                        android:textColor="#9CA3AF"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="#1AFDBA74"
-                    app:cardCornerRadius="12dp"
-                    app:strokeColor="#33FDBA74"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="6dp">
-
-                        <ImageView
-                            android:layout_width="13dp"
-                            android:layout_height="13dp"
-                            android:src="@drawable/ic_fire_solid"
-                            app:tint="#FDBA74" />
-
-                        <TextView
-                            android:id="@+id/tvStreaksBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="47 DAYS"
-                            android:textColor="#FDBA74"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-            </LinearLayout>
-
-            <!-- 2. Contribution Heatmap Card -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                app:cardBackgroundColor="#12161D"
-                app:cardCornerRadius="20dp"
-                app:strokeColor="#14FFFFFF"
-                app:strokeWidth="1dp">
-
+                <!-- 1. Header -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="18dp">
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
                     <LinearLayout
-                        android:layout_width="match_parent"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_weight="1"
+                        android:orientation="vertical">
 
                         <TextView
-                            android:layout_width="0dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:fontFamily="@font/space_grotesk"
-                            android:text="Contribution Graph"
+                            android:text="Streak Analytics"
                             android:textColor="#FFFFFF"
-                            android:textSize="15sp"
+                            android:textSize="22sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/tvSelectedDayInfo"
+                            android:id="@+id/tvStreaksSubtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
                             android:fontFamily="@font/jetbrains_mono"
-                            android:text="Tap a square"
-                            android:textColor="#39FF88"
+                            android:text="Syncing 16-week heatmap..."
+                            android:textColor="#9CA3AF"
                             android:textSize="11sp" />
                     </LinearLayout>
 
-                    <!-- Day Labels + Scrollable 16-Week Grid -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:orientation="horizontal">
+                        app:cardBackgroundColor="#1AFDBA74"
+                        app:cardCornerRadius="12dp"
+                        app:strokeColor="#33FDBA74"
+                        app:strokeWidth="1dp">
 
-                        <!-- Weekday axis -->
                         <LinearLayout
-                            android:layout_width="24dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:orientation="vertical">
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="6dp">
 
-                            <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="M" android:textColor="#6B7280" android:textSize="9sp" />
-                            <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="" android:textSize="9sp" />
-                            <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="W" android:textColor="#6B7280" android:textSize="9sp" />
-                            <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="" android:textSize="9sp" />
-                            <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="F" android:textColor="#6B7280" android:textSize="9sp" />
-                            <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="" android:textSize="9sp" />
-                            <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="S" android:textColor="#6B7280" android:textSize="9sp" />
-                        </LinearLayout>
+                            <ImageView
+                                android:layout_width="13dp"
+                                android:layout_height="13dp"
+                                android:src="@drawable/ic_fire_solid"
+                                app:tint="#FDBA74" />
 
-                        <HorizontalScrollView
-                            android:id="@+id/hsvHeatmap"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:scrollbars="none">
-
-                            <LinearLayout
-                                android:id="@+id/heatmapContainer"
+                            <TextView
+                                android:id="@+id/tvStreaksBadge"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:orientation="horizontal" />
-                        </HorizontalScrollView>
-                    </LinearLayout>
-
-                    <!-- Intensity Legend -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:gravity="center_vertical|end"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="Less"
-                            android:textColor="#6B7280"
-                            android:textSize="10sp" />
-
-                        <View android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="4dp" android:background="#1B2028" />
-                        <View android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="4dp" android:background="#0E4429" />
-                        <View android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="4dp" android:background="#006D32" />
-                        <View android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="4dp" android:background="#26A641" />
-                        <View android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="6dp" android:background="#39FF88" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="More"
-                            android:textColor="#6B7280"
-                            android:textSize="10sp" />
-                    </LinearLayout>
+                                android:layout_marginStart="5dp"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="-- DAYS"
+                                android:textColor="#FDBA74"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
 
-            <!-- 3. Streak Breakdown (2x2 Grid) -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:fontFamily="@font/jetbrains_mono"
-                android:letterSpacing="0.08"
-                android:text="STREAK BREAKDOWN"
-                android:textColor="#6B7280"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <!-- Row 1 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:baselineAligned="false"
-                android:orientation="horizontal"
-                android:weightSum="2">
-
+                <!-- 2. Contribution Heatmap Card -->
                 <com.google.android.material.card.MaterialCardView
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    app:cardBackgroundColor="#12141A"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#1AFFFFFF"
+                    android:layout_marginTop="20dp"
+                    app:cardBackgroundColor="#12161D"
+                    app:cardCornerRadius="20dp"
+                    app:strokeColor="#14FFFFFF"
                     app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="16dp">
+                        android:padding="18dp">
 
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:src="@drawable/ic_fire_solid"
-                            app:tint="#39FF88" />
-
-                        <TextView
-                            android:id="@+id/tvBreakdownCurrent"
-                            android:layout_width="wrap_content"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:fontFamily="@font/space_grotesk"
-                            android:text="47 days"
-                            android:textColor="#FFFFFF"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
 
-                        <TextView
-                            android:layout_width="wrap_content"
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="@font/space_grotesk"
+                                android:text="Contribution Graph"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvSelectedDayInfo"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="Syncing..."
+                                android:textColor="#39FF88"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <!-- Day Labels + Scrollable 16-Week Grid -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="Current run"
-                            android:textColor="#9CA3AF"
-                            android:textSize="11sp" />
+                            android:layout_marginTop="14dp"
+                            android:orientation="horizontal">
+
+                            <!-- Weekday axis -->
+                            <LinearLayout
+                                android:layout_width="24dp"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical">
+
+                                <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="M" android:textColor="#6B7280" android:textSize="9sp" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="" android:textSize="9sp" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="W" android:textColor="#6B7280" android:textSize="9sp" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="" android:textSize="9sp" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="F" android:textColor="#6B7280" android:textSize="9sp" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="" android:textSize="9sp" />
+                                <TextView android:layout_width="wrap_content" android:layout_height="18dp" android:fontFamily="@font/jetbrains_mono" android:gravity="center_vertical" android:text="S" android:textColor="#6B7280" android:textSize="9sp" />
+                            </LinearLayout>
+
+                            <HorizontalScrollView
+                                android:id="@+id/hsvHeatmap"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:scrollbars="none">
+
+                                <LinearLayout
+                                    android:id="@+id/heatmapContainer"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal" />
+                            </HorizontalScrollView>
+                        </LinearLayout>
+
+                        <!-- Intensity Legend -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:gravity="center_vertical|end"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="6dp"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="Less"
+                                android:textColor="#6B7280"
+                                android:textSize="10sp" />
+
+                            <View android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="4dp" android:background="#1B2028" />
+                            <View android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="4dp" android:background="#0E4429" />
+                            <View android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="4dp" android:background="#006D32" />
+                            <View android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="4dp" android:background="#26A641" />
+                            <View android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="6dp" android:background="#39FF88" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="More"
+                                android:textColor="#6B7280"
+                                android:textSize="10sp" />
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="0dp"
+                <!-- 3. Streak Breakdown (2x2 Grid) -->
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    app:cardBackgroundColor="#12141A"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#1AFFFFFF"
-                    app:strokeWidth="1dp">
+                    android:layout_marginTop="24dp"
+                    android:fontFamily="@font/jetbrains_mono"
+                    android:letterSpacing="0.08"
+                    android:text="STREAK BREAKDOWN"
+                    android:textColor="#6B7280"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:src="@drawable/ic_trophy"
-                            app:tint="#FBBF24" />
-
-                        <TextView
-                            android:id="@+id/tvBreakdownBest"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:fontFamily="@font/space_grotesk"
-                            android:text="63 days"
-                            android:textColor="#FFFFFF"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="All-time best"
-                            android:textColor="#9CA3AF"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-            </LinearLayout>
-
-            <!-- Row 2 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:baselineAligned="false"
-                android:orientation="horizontal"
-                android:weightSum="2">
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    app:cardBackgroundColor="#12141A"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#1AFFFFFF"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:src="@drawable/ic_git_commit"
-                            app:tint="#3B82F6" />
-
-                        <TextView
-                            android:id="@+id/tvBreakdown16w"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:fontFamily="@font/space_grotesk"
-                            android:text="418"
-                            android:textColor="#FFFFFF"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="Commits (16w)"
-                            android:textColor="#9CA3AF"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    app:cardBackgroundColor="#12141A"
-                    app:cardCornerRadius="16dp"
-                    app:strokeColor="#1AFFFFFF"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:src="@drawable/ic_trending_up"
-                            app:tint="#A855F7" />
-
-                        <TextView
-                            android:id="@+id/tvBreakdownDailyAvg"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:fontFamily="@font/space_grotesk"
-                            android:text="3.7 / d"
-                            android:textColor="#FFFFFF"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="Daily average"
-                            android:textColor="#9CA3AF"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-            </LinearLayout>
-
-            <!-- 4. Next Milestone Progress Card -->
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:fontFamily="@font/jetbrains_mono"
-                android:letterSpacing="0.08"
-                android:text="NEXT MILESTONE"
-                android:textColor="#6B7280"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                app:cardBackgroundColor="#12161D"
-                app:cardCornerRadius="18dp"
-                app:strokeColor="#3339FF88"
-                app:strokeWidth="1dp">
-
+                <!-- Row 1 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="18dp">
+                    android:layout_marginTop="10dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal"
+                    android:weightSum="2">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#12141A"
+                        app:cardCornerRadius="16dp"
+                        app:strokeColor="#1AFFFFFF"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_fire_solid"
+                                app:tint="#39FF88" />
+
+                            <TextView
+                                android:id="@+id/tvBreakdownCurrent"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:fontFamily="@font/space_grotesk"
+                                android:text="--"
+                                android:textColor="#FFFFFF"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="Current run"
+                                android:textColor="#9CA3AF"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#12141A"
+                        app:cardCornerRadius="16dp"
+                        app:strokeColor="#1AFFFFFF"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_trophy"
+                                app:tint="#FBBF24" />
+
+                            <TextView
+                                android:id="@+id/tvBreakdownBest"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:fontFamily="@font/space_grotesk"
+                                android:text="--"
+                                android:textColor="#FFFFFF"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="All-time best"
+                                android:textColor="#9CA3AF"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+
+                <!-- Row 2 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal"
+                    android:weightSum="2">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#12141A"
+                        app:cardCornerRadius="16dp"
+                        app:strokeColor="#1AFFFFFF"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_git_commit"
+                                app:tint="#3B82F6" />
+
+                            <TextView
+                                android:id="@+id/tvBreakdown16w"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:fontFamily="@font/space_grotesk"
+                                android:text="--"
+                                android:textColor="#FFFFFF"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="Commits (16w)"
+                                android:textColor="#9CA3AF"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="#12141A"
+                        app:cardCornerRadius="16dp"
+                        app:strokeColor="#1AFFFFFF"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="16dp">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_trending_up"
+                                app:tint="#A855F7" />
+
+                            <TextView
+                                android:id="@+id/tvBreakdownDailyAvg"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:fontFamily="@font/space_grotesk"
+                                android:text="--"
+                                android:textColor="#FFFFFF"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="Daily average"
+                                android:textColor="#9CA3AF"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+
+                <!-- 4. Next Milestone Progress Card -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:fontFamily="@font/jetbrains_mono"
+                    android:letterSpacing="0.08"
+                    android:text="NEXT MILESTONE"
+                    android:textColor="#6B7280"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:cardBackgroundColor="#12161D"
+                    app:cardCornerRadius="18dp"
+                    app:strokeColor="#3339FF88"
+                    app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:padding="18dp">
 
-                        <TextView
-                            android:id="@+id/tvMilestoneTitle"
-                            android:layout_width="0dp"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:fontFamily="@font/space_grotesk"
-                            android:text="50-Day Iron Coder"
-                            android:textColor="#FFFFFF"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvMilestoneTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="@font/space_grotesk"
+                                android:text="Consistency Badge"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvMilestoneCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="-- / --"
+                                android:textColor="#39FF88"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <ProgressBar
+                            android:id="@+id/pbMilestone"
+                            style="?android:attr/progressBarStyleHorizontal"
+                            android:layout_width="match_parent"
+                            android:layout_height="8dp"
+                            android:layout_marginTop="12dp"
+                            android:max="50"
+                            android:progress="0"
+                            android:progressBackgroundTint="#1F2937"
+                            android:progressTint="#39FF88" />
 
                         <TextView
-                            android:id="@+id/tvMilestoneCount"
+                            android:id="@+id/tvMilestoneSub"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
                             android:fontFamily="@font/jetbrains_mono"
-                            android:text="47 / 50d"
-                            android:textColor="#39FF88"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
+                            android:text="Loading milestone progress..."
+                            android:textColor="#9CA3AF"
+                            android:textSize="11sp" />
                     </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
-                    <ProgressBar
-                        android:id="@+id/pbMilestone"
-                        style="?android:attr/progressBarStyleHorizontal"
-                        android:layout_width="match_parent"
-                        android:layout_height="8dp"
-                        android:layout_marginTop="12dp"
-                        android:max="50"
-                        android:progress="47"
-                        android:progressBackgroundTint="#1F2937"
-                        android:progressTint="#39FF88" />
-
-                    <TextView
-                        android:id="@+id/tvMilestoneSub"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:fontFamily="@font/jetbrains_mono"
-                        android:text="3 days left to unlock badge • 16 days to beat your 63d record"
-                        android:textColor="#9CA3AF"
-                        android:textSize="11sp" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-        </LinearLayout>
-    </ScrollView>
+            </LinearLayout>
+        </ScrollView>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

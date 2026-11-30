@@ -7,12 +7,15 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import coil.load
 import com.google.android.material.card.MaterialCardView
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
@@ -33,7 +36,9 @@ class RanksFragment : Fragment() {
 
     private var activeTimeframe = Timeframe.WEEKLY
     private var developers: List<RankedDeveloper> = emptyList()
+    private var loadJob: Job? = null
 
+    private lateinit var swipeRefreshRanks: SwipeRefreshLayout
     private lateinit var tvRanksSubtitle: TextView
     private lateinit var tvYourRankBadge: TextView
 
@@ -67,6 +72,7 @@ class RanksFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        swipeRefreshRanks = view.findViewById(R.id.swipeRefreshRanks)
         tvRanksSubtitle = view.findViewById(R.id.tvRanksSubtitle)
         tvYourRankBadge = view.findViewById(R.id.tvYourRankBadge)
 
@@ -92,53 +98,93 @@ class RanksFragment : Fragment() {
         rvLeaderboard.layoutManager = LinearLayoutManager(requireContext())
         rvLeaderboard.adapter = adapter
 
+        swipeRefreshRanks.setColorSchemeColors(Color.parseColor("#39FF88"))
+        swipeRefreshRanks.setProgressBackgroundColorSchemeColor(Color.parseColor("#161B22"))
+        swipeRefreshRanks.setOnRefreshListener {
+            loadLiveLeaderboard(forceRefresh = true)
+        }
+
         tabWeekly.setOnClickListener { selectTimeframe(Timeframe.WEEKLY) }
         tabMonthly.setOnClickListener { selectTimeframe(Timeframe.MONTHLY) }
         tabAllTime.setOnClickListener { selectTimeframe(Timeframe.ALL_TIME) }
 
-        loadLiveLeaderboard()
+        showInitialLoadingState()
+        loadLiveLeaderboard(forceRefresh = false)
     }
 
-    private fun loadLiveLeaderboard() {
+    private fun showInitialLoadingState() {
         tvRanksSubtitle.text = "Syncing live leaderboard..."
+        tvYourRankBadge.text = "SYNCING"
+        bindPodiumSlot(null, ivPodium1Avatar, tvPodium1Name, tvPodium1Score, activeTimeframe)
+        bindPodiumSlot(null, ivPodium2Avatar, tvPodium2Name, tvPodium2Score, activeTimeframe)
+        bindPodiumSlot(null, ivPodium3Avatar, tvPodium3Name, tvPodium3Score, activeTimeframe)
+    }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            val ownHandle = GitTrackRepository.getConnectedGithubHandle(requireContext())
-            val trackedHandles = GitTrackRepository.getTrackedDevelopersFromFirestore().map { it.first }
+    private fun loadLiveLeaderboard(forceRefresh: Boolean) {
+        loadJob?.cancel()
+        val appContext = requireContext().applicationContext
 
-            val allHandles = buildList {
-                if (ownHandle.isNotBlank()) add(ownHandle)
-                trackedHandles.forEach { friend ->
-                    if (none { it.equals(friend, ignoreCase = true) }) add(friend)
+        loadJob = viewLifecycleOwner.lifecycleScope.launch {
+            swipeRefreshRanks.isRefreshing = true
+            try {
+                val ownHandle = GitTrackRepository.getConnectedGithubHandle(appContext)
+                val trackedHandles = GitTrackRepository.getTrackedDevelopersFromFirestore().map { it.first }
+
+                val allHandles = buildList {
+                    if (ownHandle.isNotBlank()) add(ownHandle)
+                    trackedHandles.forEach { friend ->
+                        if (none { it.equals(friend, ignoreCase = true) }) add(friend)
+                    }
                 }
-            }
 
-            if (allHandles.isEmpty()) {
+                if (allHandles.isEmpty()) {
+                    if (!isAdded) return@launch
+                    developers = emptyList()
+                    adapter.submitData(emptyList(), activeTimeframe)
+                    tvRanksSubtitle.text = "Link GitHub in Profile & add friends in Manage"
+                    tvYourRankBadge.text = "NO DATA"
+                    return@launch
+                }
+
+                val loaded = allHandles.map { handle ->
+                    async {
+                        val stats = GitTrackRepository.fetchUserStats(handle, forceRefresh) ?: return@async null
+                        val isMe = ownHandle.isNotBlank() && stats.username.equals(ownHandle, ignoreCase = true)
+                        RankedDeveloper(
+                            username = stats.username,
+                            avatarUrl = stats.avatarUrl,
+                            streakDays = stats.currentStreak,
+                            weeklyCommits = stats.commitsWeek,
+                            monthlyCommits = stats.commitsMonth,
+                            allTimeCommits = stats.commitsYear,
+                            isCurrentUser = isMe
+                        )
+                    }
+                }.awaitAll().filterNotNull()
+
                 if (!isAdded) return@launch
-                tvRanksSubtitle.text = "Link GitHub in Profile & add friends in Manage"
-                tvYourRankBadge.text = "NO DATA"
-                return@launch
-            }
 
-            val loaded = allHandles.map { handle ->
-                async {
-                    val stats = GitTrackRepository.fetchUserStats(handle) ?: return@async null
-                    val isMe = ownHandle.isNotBlank() && stats.username.equals(ownHandle, ignoreCase = true)
-                    RankedDeveloper(
-                        username = stats.username,
-                        avatarUrl = stats.avatarUrl,
-                        streakDays = stats.currentStreak,
-                        weeklyCommits = stats.commitsWeek,
-                        monthlyCommits = stats.commitsMonth,
-                        allTimeCommits = stats.commitsYear,
-                        isCurrentUser = isMe
-                    )
+                if (loaded.isEmpty()) {
+                    if (developers.isEmpty()) {
+                        tvRanksSubtitle.text = "Offline or rate-limited • pull to retry"
+                        tvYourRankBadge.text = "OFFLINE"
+                    } else if (forceRefresh) {
+                        Toast.makeText(
+                            requireContext(),
+                            "Could not refresh leaderboard — pull to retry",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    return@launch
                 }
-            }.awaitAll().filterNotNull()
 
-            if (!isAdded) return@launch
-            developers = loaded
-            selectTimeframe(activeTimeframe)
+                developers = loaded
+                selectTimeframe(activeTimeframe)
+            } finally {
+                if (isAdded) {
+                    swipeRefreshRanks.isRefreshing = false
+                }
+            }
         }
     }
 
@@ -148,6 +194,8 @@ class RanksFragment : Fragment() {
         styleTab(tabWeekly, tvTabWeekly, timeframe == Timeframe.WEEKLY)
         styleTab(tabMonthly, tvTabMonthly, timeframe == Timeframe.MONTHLY)
         styleTab(tabAllTime, tvTabAllTime, timeframe == Timeframe.ALL_TIME)
+
+        if (developers.isEmpty()) return
 
         tvRanksSubtitle.text = when (timeframe) {
             Timeframe.WEEKLY -> "Friends circle • weekly commits"
@@ -177,7 +225,7 @@ class RanksFragment : Fragment() {
         if (dev == null) {
             avatar.setImageResource(R.drawable.avatar_1)
             name.text = "—"
-            score.text = "0"
+            score.text = "--"
             return
         }
         avatar.load(dev.avatarUrl) {

@@ -4,6 +4,10 @@
         <item name="android:fontFamily">@font/plus_jakarta_sans</item>
         <!-- Customize your light theme here. -->
         <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
+        <item name="android:windowBackground">#0B0D12</item>
+        <item name="android:statusBarColor">#0B0D12</item>
+        <item name="android:navigationBarColor">#0B0D12</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
     <style name="Theme.GithubCommitTracker" parent="Base.Theme.GithubCommitTracker" />
