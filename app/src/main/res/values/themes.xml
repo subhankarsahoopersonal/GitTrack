@@ -10,5 +10,11 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
+    <style name="Theme.GitTrack.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0B0D12</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.GithubCommitTracker</item>
+    </style>
+
     <style name="Theme.GithubCommitTracker" parent="Base.Theme.GithubCommitTracker" />
 </resources>

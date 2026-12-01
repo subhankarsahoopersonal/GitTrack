@@ -19,7 +19,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -75,4 +76,7 @@ dependencies {
 
     // Chrome Custom Tabs (in-app GitHub repo & profile viewer)
     implementation("androidx.browser:browser:1.8.0")
+
+    // Android 12+ SplashScreen API
+    implementation("androidx.core:core-splashscreen:1.0.1")
 }

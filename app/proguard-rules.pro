@@ -1,21 +1,41 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# --- AndroidX Navigation & Fragments ---
+-keepnames class * extends androidx.fragment.app.Fragment
+-keepclassmembers class * extends androidx.fragment.app.Fragment {
+    public <init>();
+}
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# --- Firebase & Google Play Services ---
+-keepattributes Signature, InnerClasses, EnclosingMethod
+-keepclassmembers class * {
+    @androidx.annotation.Keep <fields>;
+    @androidx.annotation.Keep <methods>;
+}
+-keep class * extends com.google.firebase.messaging.FirebaseMessagingService {
+    public <init>();
+}
+-dontwarn com.google.firebase.**
+-dontwarn com.google.android.gms.**
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# --- OkHttp & Kotlin Coroutines ---
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+-keepclassmembers class kotlinx.coroutines.** {
+    volatile <fields>;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# --- Coil Image Loader ---
+-keep class coil.util.** { *; }
+-dontwarn coil.**
+
+# --- EncryptedSharedPreferences / Tink ---
+-dontwarn com.google.crypto.tink.**
+
+# --- Strip verbose/debug logs in release builds ---
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+}
