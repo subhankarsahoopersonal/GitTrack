@@ -1,19 +1,15 @@
 package com.subha.gittrack
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
@@ -22,9 +18,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.IdRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.NavController
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
+import com.google.android.material.card.MaterialCardView
 import com.google.firebase.messaging.FirebaseMessaging
 
 class MainActivity : AppCompatActivity() {
@@ -60,39 +61,71 @@ class MainActivity : AppCompatActivity() {
             .findFragmentById(R.id.nav_host_fragment) as NavHostFragment
         navController = navHostFragment.navController
 
+        val bottomNavScrim = findViewById<View>(R.id.bottomNavScrim)
         val bottomNavContainer = findViewById<View>(R.id.bottomNavContainer)
-        val fabCenterAction = findViewById<View>(R.id.fabCenterAction)
+        val fabCenterAction = findViewById<MaterialCardView>(R.id.fabCenterAction)
+        val ivFabCenterIcon = findViewById<ImageView>(R.id.ivFabCenterIcon)
 
+        val pillNavDashboard = findViewById<View>(R.id.pillNavDashboard)
         val ivNavDashboard = findViewById<ImageView>(R.id.ivNavDashboard)
         val tvNavDashboard = findViewById<TextView>(R.id.tvNavDashboard)
+
+        val pillNavStreaks = findViewById<View>(R.id.pillNavStreaks)
         val ivNavStreaks = findViewById<ImageView>(R.id.ivNavStreaks)
         val tvNavStreaks = findViewById<TextView>(R.id.tvNavStreaks)
+
+        val pillNavRanks = findViewById<View>(R.id.pillNavRanks)
         val ivNavRanks = findViewById<ImageView>(R.id.ivNavRanks)
         val tvNavRanks = findViewById<TextView>(R.id.tvNavRanks)
+
+        val pillNavProfile = findViewById<View>(R.id.pillNavProfile)
         val ivNavProfile = findViewById<ImageView>(R.id.ivNavProfile)
         val tvNavProfile = findViewById<TextView>(R.id.tvNavProfile)
 
         val activeColor = Color.parseColor("#39FF88")
         val inactiveColor = Color.parseColor("#6B7280")
+        val darkIconColor = Color.parseColor("#0B0D12")
+        val centerTintBg = Color.parseColor("#1F39FF88")
+        val centerTintStroke = Color.parseColor("#5939FF88")
 
-        fun setTabState(icon: ImageView, label: TextView, isActive: Boolean) {
+        fun setTabState(pill: View, icon: ImageView, label: TextView, isActive: Boolean) {
             val color = if (isActive) activeColor else inactiveColor
             icon.imageTintList = ColorStateList.valueOf(color)
             label.setTextColor(color)
+            if (isActive) {
+                pill.setBackgroundResource(R.drawable.bg_nav_pill_active)
+            } else {
+                pill.background = null
+            }
         }
 
-        // Toggle visibility & active tab highlight automatically on navigation
+        fun setCenterSquircleState(isActive: Boolean) {
+            if (isActive) {
+                fabCenterAction.setCardBackgroundColor(activeColor)
+                fabCenterAction.strokeColor = activeColor
+                ivFabCenterIcon.imageTintList = ColorStateList.valueOf(darkIconColor)
+                fabCenterAction.animate().scaleX(1.06f).scaleY(1.06f).setDuration(140).start()
+            } else {
+                fabCenterAction.setCardBackgroundColor(centerTintBg)
+                fabCenterAction.strokeColor = centerTintStroke
+                ivFabCenterIcon.imageTintList = ColorStateList.valueOf(activeColor)
+                fabCenterAction.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+            }
+        }
+
+        // Toggle dock visibility & active states automatically on navigation
         navController.addOnDestinationChangedListener { _, destination, _ ->
             val showNav = destination.id != R.id.authFragment
             val visibility = if (showNav) View.VISIBLE else View.GONE
+            bottomNavScrim.visibility = visibility
             bottomNavContainer.visibility = visibility
-            fabCenterAction.visibility = visibility
 
             if (showNav) {
-                setTabState(ivNavDashboard, tvNavDashboard, destination.id == R.id.homeFragment)
-                setTabState(ivNavStreaks, tvNavStreaks, destination.id == R.id.streaksFragment)
-                setTabState(ivNavRanks, tvNavRanks, destination.id == R.id.ranksFragment)
-                setTabState(ivNavProfile, tvNavProfile, destination.id == R.id.settingsFragment)
+                setTabState(pillNavDashboard, ivNavDashboard, tvNavDashboard, destination.id == R.id.homeFragment)
+                setTabState(pillNavStreaks, ivNavStreaks, tvNavStreaks, destination.id == R.id.streaksFragment)
+                setCenterSquircleState(destination.id == R.id.manageFragment)
+                setTabState(pillNavRanks, ivNavRanks, tvNavRanks, destination.id == R.id.ranksFragment)
+                setTabState(pillNavProfile, ivNavProfile, tvNavProfile, destination.id == R.id.settingsFragment)
             }
         }
 
@@ -205,7 +238,7 @@ class MainActivity : AppCompatActivity() {
         controller.isAppearanceLightStatusBars = false
         controller.isAppearanceLightNavigationBars = false
 
-        // Keeps headers & bottom nav clear of system bars on Android 14/15+
+        // Keeps headers & floating dock clear of system bars on Android 14/15+
         val rootView = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())

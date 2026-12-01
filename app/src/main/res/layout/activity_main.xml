@@ -21,29 +21,43 @@
         app:layout_constraintTop_toTopOf="parent"
         app:navGraph="@navigation/nav_graph" />
 
-    <!-- Persistent Floating Bottom Navigation Menu -->
-    <androidx.constraintlayout.widget.ConstraintLayout
-        android:id="@+id/bottomNavContainer"
+    <!-- Subtle Bottom Fade Scrim so scrolling cards melt cleanly behind the dock -->
+    <View
+        android:id="@+id/bottomNavScrim"
         android:layout_width="match_parent"
-        android:layout_height="72dp"
-        android:background="#F20F1319"
-        android:paddingHorizontal="16dp"
+        android:layout_height="108dp"
+        android:background="@drawable/bg_bottom_nav_scrim"
+        android:clickable="false"
+        android:focusable="false"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent">
+        app:layout_constraintBottom_toBottomOf="parent" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="#14FFFFFF"
-            app:layout_constraintTop_toTopOf="parent" />
+    <!-- Floating Dark-Glass Dock -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/bottomNavContainer"
+        android:layout_width="0dp"
+        android:layout_height="68dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="12dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="#F012161D"
+        app:cardCornerRadius="22dp"
+        app:cardElevation="12dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:strokeColor="#1FFFFFFF"
+        app:strokeWidth="1dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:paddingHorizontal="6dp"
             android:weightSum="5">
 
-            <!-- Dashboard -->
+            <!-- 1. Dashboard -->
             <LinearLayout
                 android:id="@+id/navDashboard"
                 android:layout_width="0dp"
@@ -55,25 +69,33 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <ImageView
-                    android:id="@+id/ivNavDashboard"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:src="@drawable/ic_dashboard"
-                    app:tint="#39FF88" />
+                <FrameLayout
+                    android:id="@+id/pillNavDashboard"
+                    android:layout_width="44dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_nav_pill_active">
+
+                    <ImageView
+                        android:id="@+id/ivNavDashboard"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_dashboard"
+                        app:tint="#39FF88" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/tvNavDashboard"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:fontFamily="@font/plus_jakarta_sans"
-                    android:text="Dashboard"
+                    android:layout_marginTop="3dp"
+                    android:fontFamily="@font/jetbrains_mono"
+                    android:text="Home"
                     android:textColor="#39FF88"
-                    android:textSize="10sp" />
+                    android:textSize="9.5sp" />
             </LinearLayout>
 
-            <!-- Streaks -->
+            <!-- 2. Streaks -->
             <LinearLayout
                 android:id="@+id/navStreaks"
                 android:layout_width="0dp"
@@ -85,31 +107,62 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <ImageView
-                    android:id="@+id/ivNavStreaks"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:src="@drawable/ic_flame_outline"
-                    app:tint="#6B7280" />
+                <FrameLayout
+                    android:id="@+id/pillNavStreaks"
+                    android:layout_width="44dp"
+                    android:layout_height="28dp">
+
+                    <ImageView
+                        android:id="@+id/ivNavStreaks"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_flame_outline"
+                        app:tint="#6B7280" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/tvNavStreaks"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:layout_marginTop="3dp"
+                    android:fontFamily="@font/jetbrains_mono"
                     android:text="Streaks"
                     android:textColor="#6B7280"
-                    android:textSize="10sp" />
+                    android:textSize="9.5sp" />
             </LinearLayout>
 
-            <!-- Center FAB Spacer -->
-            <Space
+            <!-- 3. Integrated Squircle Center Action (Manage) -->
+            <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1" />
+                android:layout_weight="1">
 
-            <!-- Ranks -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/fabCenterAction"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:layout_gravity="center"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:cardBackgroundColor="#1F39FF88"
+                    app:cardCornerRadius="14dp"
+                    app:cardElevation="0dp"
+                    app:rippleColor="#4D39FF88"
+                    app:strokeColor="#5939FF88"
+                    app:strokeWidth="1dp">
+
+                    <ImageView
+                        android:id="@+id/ivFabCenterIcon"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_github_logo"
+                        app:tint="#39FF88" />
+                </com.google.android.material.card.MaterialCardView>
+            </FrameLayout>
+
+            <!-- 4. Ranks -->
             <LinearLayout
                 android:id="@+id/navRanks"
                 android:layout_width="0dp"
@@ -121,25 +174,32 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <ImageView
-                    android:id="@+id/ivNavRanks"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:src="@drawable/ic_trophy"
-                    app:tint="#6B7280" />
+                <FrameLayout
+                    android:id="@+id/pillNavRanks"
+                    android:layout_width="44dp"
+                    android:layout_height="28dp">
+
+                    <ImageView
+                        android:id="@+id/ivNavRanks"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_trophy"
+                        app:tint="#6B7280" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/tvNavRanks"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:layout_marginTop="3dp"
+                    android:fontFamily="@font/jetbrains_mono"
                     android:text="Ranks"
                     android:textColor="#6B7280"
-                    android:textSize="10sp" />
+                    android:textSize="9.5sp" />
             </LinearLayout>
 
-            <!-- Profile -->
+            <!-- 5. Profile -->
             <LinearLayout
                 android:id="@+id/navProfile"
                 android:layout_width="0dp"
@@ -151,50 +211,31 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <ImageView
-                    android:id="@+id/ivNavProfile"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:src="@drawable/ic_user"
-                    app:tint="#6B7280" />
+                <FrameLayout
+                    android:id="@+id/pillNavProfile"
+                    android:layout_width="44dp"
+                    android:layout_height="28dp">
+
+                    <ImageView
+                        android:id="@+id/ivNavProfile"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_user"
+                        app:tint="#6B7280" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/tvNavProfile"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:layout_marginTop="3dp"
+                    android:fontFamily="@font/jetbrains_mono"
                     android:text="Profile"
                     android:textColor="#6B7280"
-                    android:textSize="10sp" />
+                    android:textSize="9.5sp" />
             </LinearLayout>
         </LinearLayout>
-    </androidx.constraintlayout.widget.ConstraintLayout>
-
-    <!-- Persistent Floating Center Button -->
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/fabCenterAction"
-        android:layout_width="56dp"
-        android:layout_height="56dp"
-        android:clickable="true"
-        android:focusable="true"
-        android:visibility="gone"
-        app:cardBackgroundColor="#39FF88"
-        app:cardCornerRadius="28dp"
-        app:cardElevation="8dp"
-        app:layout_constraintBottom_toTopOf="@+id/bottomNavContainer"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="@+id/bottomNavContainer"
-        app:rippleColor="#330B0D12"
-        app:strokeWidth="0dp">
-
-        <ImageView
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_gravity="center"
-            android:src="@drawable/ic_github_logo"
-            app:tint="#0B0D12" />
     </com.google.android.material.card.MaterialCardView>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
