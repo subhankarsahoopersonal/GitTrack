@@ -108,7 +108,9 @@ class RanksFragment : Fragment() {
         tabMonthly.setOnClickListener { selectTimeframe(Timeframe.MONTHLY) }
         tabAllTime.setOnClickListener { selectTimeframe(Timeframe.ALL_TIME) }
 
-        showInitialLoadingState()
+        if (!bindCachedLeaderboard()) {
+            showInitialLoadingState()
+        }
         loadLiveLeaderboard(forceRefresh = false)
     }
 
@@ -120,12 +122,44 @@ class RanksFragment : Fragment() {
         bindPodiumSlot(null, ivPodium3Avatar, tvPodium3Name, tvPodium3Score, activeTimeframe)
     }
 
+    private fun bindCachedLeaderboard(): Boolean {
+        val ownHandle = GitTrackRepository.getCachedHandle(requireContext())
+        val trackedHandles = GitTrackRepository.getCachedTrackedDevelopers(requireContext()).map { it.first }
+        val allHandles = buildList {
+            if (ownHandle.isNotBlank()) add(ownHandle)
+            trackedHandles.forEach { friend ->
+                if (none { it.equals(friend, ignoreCase = true) }) add(friend)
+            }
+        }
+        val cached = allHandles.mapNotNull { handle ->
+            val stats = GitTrackRepository.getCachedUserStats(handle) ?: return@mapNotNull null
+            val isMe = ownHandle.isNotBlank() && stats.username.equals(ownHandle, ignoreCase = true)
+            RankedDeveloper(
+                username = stats.username,
+                avatarUrl = stats.avatarUrl,
+                streakDays = stats.currentStreak,
+                weeklyCommits = stats.commitsWeek,
+                monthlyCommits = stats.commitsMonth,
+                allTimeCommits = stats.commitsYear,
+                isCurrentUser = isMe
+            )
+        }
+        if (cached.isNotEmpty()) {
+            developers = cached
+            selectTimeframe(activeTimeframe)
+            return true
+        }
+        return false
+    }
+
     private fun loadLiveLeaderboard(forceRefresh: Boolean) {
         loadJob?.cancel()
         val appContext = requireContext().applicationContext
 
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            swipeRefreshRanks.isRefreshing = true
+            if (forceRefresh || developers.isEmpty()) {
+                swipeRefreshRanks.isRefreshing = true
+            }
             try {
                 val ownHandle = GitTrackRepository.getConnectedGithubHandle(appContext)
                 val trackedHandles = GitTrackRepository.getTrackedDevelopersFromFirestore().map { it.first }

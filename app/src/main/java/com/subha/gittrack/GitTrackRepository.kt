@@ -1,6 +1,7 @@
 package com.subha.gittrack
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -65,14 +66,53 @@ data class TrackedDeveloper(
 
 object GitTrackRepository {
 
+    private const val TAG = "GITTRACK_REPO"
+    private const val PREFS_NAME = "gittrack_prefs"
+    private const val DISK_CACHE_PREFS = "gittrack_disk_cache"
+    private const val KEY_GITHUB_HANDLE = "connected_github_handle"
+    private const val KEY_TRACKED_DEVS = "tracked_developers_json"
+    private const val STATS_CACHE_MS = 10 * 60 * 1000L // 10 minutes
+    private const val EVENTS_CACHE_MS = 5 * 60 * 1000L // 5 minutes
+
+    private data class CacheEntry<T>(val data: T, val timestamp: Long)
+
+    @Volatile
+    private var appContext: Context? = null
+
     @Volatile
     private var githubPat: String? = null
 
+    @Volatile
+    private var trackedDevsCache: List<Pair<String, Boolean>>? = null
+
+    private val statsCache = ConcurrentHashMap<String, CacheEntry<GitHubUserStats>>()
+    private val eventsCache = ConcurrentHashMap<String, CacheEntry<List<FriendFeedEvent>>>()
+
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .build()
+
+    private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
+    private val uid: String? get() = FirebaseAuth.getInstance().currentUser?.uid
+
+    private fun ensureContext(context: Context) {
+        if (appContext == null) {
+            appContext = context.applicationContext
+        }
+    }
+
+    private fun diskPrefs(): SharedPreferences? {
+        return appContext?.getSharedPreferences(DISK_CACHE_PREFS, Context.MODE_PRIVATE)
+    }
+
     fun loadSavedToken(context: Context) {
+        ensureContext(context)
         githubPat = SecureTokenStorage.getGithubPat(context).ifBlank { null }
     }
 
     fun saveGithubToken(context: Context, token: String) {
+        ensureContext(context)
         val cleaned = token.trim()
         if (cleaned.isBlank()) {
             clearGithubToken(context)
@@ -84,12 +124,14 @@ object GitTrackRepository {
     }
 
     fun clearGithubToken(context: Context) {
+        ensureContext(context)
         SecureTokenStorage.clearGithubPat(context)
         githubPat = null
         clearCache()
     }
 
     fun hasGithubToken(context: Context): Boolean {
+        ensureContext(context)
         if (githubPat.isNullOrBlank()) {
             loadSavedToken(context)
         }
@@ -113,28 +155,55 @@ object GitTrackRepository {
             false to "Token did not unlock authenticated rate limits"
         }
     }
-    private const val TAG = "GITTRACK_REPO"
-    private const val PREFS_NAME = "gittrack_prefs"
-    private const val KEY_GITHUB_HANDLE = "connected_github_handle"
-    private const val STATS_CACHE_MS = 10 * 60 * 1000L // 10 minutes
-    private const val EVENTS_CACHE_MS = 5 * 60 * 1000L // 5 minutes
-
-    private data class CacheEntry<T>(val data: T, val timestamp: Long)
-
-    private val statsCache = ConcurrentHashMap<String, CacheEntry<GitHubUserStats>>()
-    private val eventsCache = ConcurrentHashMap<String, CacheEntry<List<FriendFeedEvent>>>()
-
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        .build()
-
-    private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
-    private val uid: String? get() = FirebaseAuth.getInstance().currentUser?.uid
 
     fun clearCache() {
         statsCache.clear()
         eventsCache.clear()
+        trackedDevsCache = null
+        diskPrefs()?.edit()?.clear()?.apply()
+    }
+
+    // -------------------------------------------------------------------------
+    // SYNCHRONOUS CACHE ACCESSORS (ZERO-FLASH TAB & COLD-START BINDING)
+    // -------------------------------------------------------------------------
+
+    fun getCachedHandle(context: Context): String {
+        ensureContext(context)
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_GITHUB_HANDLE, "")
+            .orEmpty()
+    }
+
+    fun getCachedTrackedDevelopers(context: Context? = null): List<Pair<String, Boolean>> {
+        context?.let { ensureContext(it) }
+        trackedDevsCache?.let { return it }
+
+        val raw = diskPrefs()?.getString(KEY_TRACKED_DEVS, null) ?: return emptyList()
+        val parsed = deserializeTrackedDevs(raw)
+        trackedDevsCache = parsed
+        return parsed
+    }
+
+    fun getCachedUserStats(username: String): GitHubUserStats? {
+        val key = username.trim().lowercase(Locale.US)
+        if (key.isEmpty()) return null
+        return getOrLoadStatsEntry(key)?.data
+    }
+
+    fun isUserStatsFresh(username: String): Boolean {
+        val key = username.trim().lowercase(Locale.US)
+        if (key.isEmpty()) return false
+        val entry = getOrLoadStatsEntry(key) ?: return false
+        return System.currentTimeMillis() - entry.timestamp < STATS_CACHE_MS
+    }
+
+    fun getCachedFriendsFeed(usernames: List<String>): List<FriendFeedEvent> {
+        if (usernames.isEmpty()) return emptyList()
+        return usernames.flatMap { username ->
+            val key = username.trim().lowercase(Locale.US)
+            getOrLoadEventsEntry(key)?.data?.map { it.copy(timeAgo = formatTimeAgo(it.timestampMillis)) }
+                ?: emptyList()
+        }.sortedByDescending { it.timestampMillis }.take(10)
     }
 
     // -------------------------------------------------------------------------
@@ -142,6 +211,7 @@ object GitTrackRepository {
     // -------------------------------------------------------------------------
 
     suspend fun getConnectedGithubHandle(context: Context): String {
+        ensureContext(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val local = prefs.getString(KEY_GITHUB_HANDLE, "").orEmpty()
         val userId = uid ?: return local
@@ -162,6 +232,7 @@ object GitTrackRepository {
     }
 
     suspend fun saveConnectedGithubHandle(context: Context, handle: String) {
+        ensureContext(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(KEY_GITHUB_HANDLE, handle).apply()
         clearCache()
@@ -212,7 +283,7 @@ object GitTrackRepository {
     // -------------------------------------------------------------------------
 
     suspend fun getTrackedDevelopersFromFirestore(): List<Pair<String, Boolean>> {
-        val userId = uid ?: return emptyList()
+        val userId = uid ?: return getCachedTrackedDevelopers()
         return try {
             val snapshot = db.collection("users")
                 .document(userId)
@@ -221,14 +292,16 @@ object GitTrackRepository {
                 .get()
                 .await()
 
-            snapshot.documents.mapNotNull { doc ->
+            val list = snapshot.documents.mapNotNull { doc ->
                 val username = doc.getString("username")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val muted = doc.getBoolean("isMuted") ?: false
                 username to muted
             }
+            saveTrackedDevsToCache(list)
+            list
         } catch (e: Exception) {
-            Log.w(TAG, "Failed loading tracked developers", e)
-            emptyList()
+            Log.w(TAG, "Failed loading tracked developers, using cached list", e)
+            getCachedTrackedDevelopers()
         }
     }
 
@@ -247,6 +320,10 @@ object GitTrackRepository {
                     )
                 )
                 .await()
+
+            val updated = getCachedTrackedDevelopers()
+                .filterNot { it.first.equals(username, ignoreCase = true) } + (username to false)
+            saveTrackedDevsToCache(updated)
         } catch (e: Exception) {
             Log.w(TAG, "Failed adding tracked developer", e)
         }
@@ -261,6 +338,11 @@ object GitTrackRepository {
                 .document(username.lowercase(Locale.US))
                 .set(mapOf("isMuted" to isMuted), SetOptions.merge())
                 .await()
+
+            val updated = getCachedTrackedDevelopers().map { (u, muted) ->
+                if (u.equals(username, ignoreCase = true)) u to isMuted else u to muted
+            }
+            saveTrackedDevsToCache(updated)
         } catch (e: Exception) {
             Log.w(TAG, "Failed updating mute state", e)
         }
@@ -275,13 +357,17 @@ object GitTrackRepository {
                 .document(username.lowercase(Locale.US))
                 .delete()
                 .await()
+
+            val updated = getCachedTrackedDevelopers()
+                .filterNot { it.first.equals(username, ignoreCase = true) }
+            saveTrackedDevsToCache(updated)
         } catch (e: Exception) {
             Log.w(TAG, "Failed removing tracked developer", e)
         }
     }
 
     // -------------------------------------------------------------------------
-    // GITHUB LIVE API (CONCURRENT + CACHED)
+    // GITHUB LIVE API (CONCURRENT + RAM & DISK CACHED)
     // -------------------------------------------------------------------------
 
     suspend fun fetchUserStats(username: String, forceRefresh: Boolean = false): GitHubUserStats? =
@@ -290,7 +376,7 @@ object GitTrackRepository {
             if (key.isEmpty()) return@withContext null
 
             if (!forceRefresh) {
-                val cached = statsCache[key]
+                val cached = getOrLoadStatsEntry(key)
                 if (cached != null && System.currentTimeMillis() - cached.timestamp < STATS_CACHE_MS) {
                     return@withContext cached.data
                 }
@@ -382,7 +468,9 @@ object GitTrackRepository {
                         contributions = contributions
                     )
 
-                    statsCache[key] = CacheEntry(stats, System.currentTimeMillis())
+                    val now = System.currentTimeMillis()
+                    statsCache[key] = CacheEntry(stats, now)
+                    saveStatsToDisk(key, stats, now)
                     stats
                 }
             } catch (e: Exception) {
@@ -406,15 +494,17 @@ object GitTrackRepository {
 
     private fun fetchEventsForUser(username: String, forceRefresh: Boolean): List<FriendFeedEvent> {
         val key = username.trim().lowercase(Locale.US)
-        if (!forceRefresh) {
-            val cached = eventsCache[key]
-            if (cached != null && System.currentTimeMillis() - cached.timestamp < EVENTS_CACHE_MS) {
-                return cached.data
-            }
+        val existingCached = getOrLoadEventsEntry(key)
+
+        if (!forceRefresh && existingCached != null &&
+            System.currentTimeMillis() - existingCached.timestamp < EVENTS_CACHE_MS
+        ) {
+            return existingCached.data.map { it.copy(timeAgo = formatTimeAgo(it.timestampMillis)) }
         }
 
         val eventsArray = httpGetArray("https://api.github.com/users/$username/events/public?per_page=15")
-            ?: return emptyList()
+            ?: return existingCached?.data?.map { it.copy(timeAgo = formatTimeAgo(it.timestampMillis)) }
+                ?: emptyList()
 
         val result = mutableListOf<FriendFeedEvent>()
         val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
@@ -509,8 +599,190 @@ object GitTrackRepository {
             if (result.size >= 3) break
         }
 
-        eventsCache[key] = CacheEntry(result, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        eventsCache[key] = CacheEntry(result, now)
+        saveEventsToDisk(key, result, now)
         return result
+    }
+
+    // -------------------------------------------------------------------------
+    // PERSISTENT DISK CACHE SERIALIZATION
+    // -------------------------------------------------------------------------
+
+    private fun getOrLoadStatsEntry(key: String): CacheEntry<GitHubUserStats>? {
+        statsCache[key]?.let { return it }
+        val raw = diskPrefs()?.getString("stats_$key", null) ?: return null
+        val loaded = deserializeStats(raw) ?: return null
+        statsCache[key] = loaded
+        return loaded
+    }
+
+    private fun getOrLoadEventsEntry(key: String): CacheEntry<List<FriendFeedEvent>>? {
+        eventsCache[key]?.let { return it }
+        val raw = diskPrefs()?.getString("events_$key", null) ?: return null
+        val loaded = deserializeEvents(raw) ?: return null
+        eventsCache[key] = loaded
+        return loaded
+    }
+
+    private fun saveTrackedDevsToCache(list: List<Pair<String, Boolean>>) {
+        trackedDevsCache = list
+        val arr = JSONArray()
+        list.forEach { (username, isMuted) ->
+            arr.put(
+                JSONObject().apply {
+                    put("username", username)
+                    put("isMuted", isMuted)
+                }
+            )
+        }
+        diskPrefs()?.edit()?.putString(KEY_TRACKED_DEVS, arr.toString())?.apply()
+    }
+
+    private fun deserializeTrackedDevs(raw: String): List<Pair<String, Boolean>> {
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val username = obj.optString("username")
+                    if (username.isNotBlank()) {
+                        add(username to obj.optBoolean("isMuted", false))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveStatsToDisk(key: String, stats: GitHubUserStats, timestamp: Long) {
+        try {
+            val contribArr = JSONArray()
+            stats.contributions.forEach { day ->
+                contribArr.put(
+                    JSONObject().apply {
+                        put("date", day.date)
+                        put("count", day.count)
+                        put("level", day.level)
+                    }
+                )
+            }
+            val json = JSONObject().apply {
+                put("cachedAt", timestamp)
+                put("username", stats.username)
+                put("displayName", stats.displayName)
+                put("avatarUrl", stats.avatarUrl)
+                put("currentStreak", stats.currentStreak)
+                put("bestStreak", stats.bestStreak)
+                put("growthPercent", stats.growthPercent)
+                put("commitsYear", stats.commitsYear)
+                put("commits16Weeks", stats.commits16Weeks)
+                put("commitsMonth", stats.commitsMonth)
+                put("commitsWeek", stats.commitsWeek)
+                put("prsMerged", stats.prsMerged)
+                put("starsEarned", stats.starsEarned)
+                put("latestRepo", stats.latestRepo)
+                put("contributions", contribArr)
+            }.toString()
+            diskPrefs()?.edit()?.putString("stats_$key", json)?.apply()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed saving stats cache for $key", e)
+        }
+    }
+
+    private fun deserializeStats(raw: String): CacheEntry<GitHubUserStats>? {
+        return try {
+            val obj = JSONObject(raw)
+            val cachedAt = obj.optLong("cachedAt", 0L)
+            val contribArr = obj.optJSONArray("contributions") ?: JSONArray()
+            val contributions = buildList {
+                for (i in 0 until contribArr.length()) {
+                    val item = contribArr.getJSONObject(i)
+                    add(
+                        ContributionDay(
+                            date = item.optString("date"),
+                            count = item.optInt("count", 0),
+                            level = item.optInt("level", 0).coerceIn(0, 4)
+                        )
+                    )
+                }
+            }
+            val stats = GitHubUserStats(
+                username = obj.optString("username"),
+                displayName = obj.optString("displayName"),
+                avatarUrl = obj.optString("avatarUrl"),
+                currentStreak = obj.optInt("currentStreak"),
+                bestStreak = obj.optInt("bestStreak"),
+                growthPercent = obj.optInt("growthPercent"),
+                commitsYear = obj.optInt("commitsYear"),
+                commits16Weeks = obj.optInt("commits16Weeks"),
+                commitsMonth = obj.optInt("commitsMonth"),
+                commitsWeek = obj.optInt("commitsWeek"),
+                prsMerged = obj.optInt("prsMerged"),
+                starsEarned = obj.optInt("starsEarned"),
+                latestRepo = obj.optString("latestRepo"),
+                contributions = contributions
+            )
+            if (stats.username.isBlank()) null else CacheEntry(stats, cachedAt)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun saveEventsToDisk(key: String, events: List<FriendFeedEvent>, timestamp: Long) {
+        try {
+            val arr = JSONArray()
+            events.forEach { ev ->
+                arr.put(
+                    JSONObject().apply {
+                        put("username", ev.username)
+                        put("avatarUrl", ev.avatarUrl)
+                        put("actionText", ev.actionText)
+                        put("repoName", ev.repoName)
+                        put("repoColorHex", ev.repoColorHex)
+                        put("targetUrl", ev.targetUrl)
+                        put("timestampMillis", ev.timestampMillis)
+                    }
+                )
+            }
+            val wrapper = JSONObject().apply {
+                put("cachedAt", timestamp)
+                put("events", arr)
+            }.toString()
+            diskPrefs()?.edit()?.putString("events_$key", wrapper)?.apply()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed saving events cache for $key", e)
+        }
+    }
+
+    private fun deserializeEvents(raw: String): CacheEntry<List<FriendFeedEvent>>? {
+        return try {
+            val wrapper = JSONObject(raw)
+            val cachedAt = wrapper.optLong("cachedAt", 0L)
+            val arr = wrapper.optJSONArray("events") ?: JSONArray()
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val ev = arr.getJSONObject(i)
+                    val ts = ev.optLong("timestampMillis", System.currentTimeMillis())
+                    add(
+                        FriendFeedEvent(
+                            username = ev.optString("username"),
+                            avatarUrl = ev.optString("avatarUrl"),
+                            actionText = ev.optString("actionText"),
+                            repoName = ev.optString("repoName"),
+                            repoColorHex = ev.optString("repoColorHex", "#58A6FF"),
+                            targetUrl = ev.optString("targetUrl"),
+                            timestampMillis = ts,
+                            timeAgo = formatTimeAgo(ts)
+                        )
+                    )
+                }
+            }
+            CacheEntry(list, cachedAt)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     // -------------------------------------------------------------------------

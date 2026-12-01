@@ -100,7 +100,9 @@ class HomeFragment : Fragment() {
             loadDashboardData(forceRefresh = true)
         }
 
-        showInitialLoadingState()
+        if (!bindCachedDashboard()) {
+            showInitialLoadingState()
+        }
         loadDashboardData(forceRefresh = false)
     }
 
@@ -114,12 +116,36 @@ class HomeFragment : Fragment() {
         showFeedMessage("Syncing friend activity...")
     }
 
+    private fun bindCachedDashboard(): Boolean {
+        val handle = GitTrackRepository.getCachedHandle(requireContext())
+        val trackedUsernames = GitTrackRepository.getCachedTrackedDevelopers(requireContext()).map { it.first }
+        val cachedStats = if (handle.isNotBlank()) GitTrackRepository.getCachedUserStats(handle) else null
+        val cachedFeed = GitTrackRepository.getCachedFriendsFeed(trackedUsernames)
+
+        if (trackedUsernames.isNotEmpty()) {
+            bindAvatarCluster(trackedUsernames)
+        }
+        if (cachedFeed.isNotEmpty()) {
+            latestFeedEvents = cachedFeed
+            hasNoTrackedFriends = false
+            bindFriendsFeed(cachedFeed, false)
+        }
+        if (cachedStats != null) {
+            hasLoadedOnce = true
+            bindUserStats(cachedStats)
+            return true
+        }
+        return false
+    }
+
     private fun loadDashboardData(forceRefresh: Boolean) {
         loadJob?.cancel()
         val appContext = requireContext().applicationContext
 
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            swipeRefreshHome.isRefreshing = true
+            if (forceRefresh || !hasLoadedOnce) {
+                swipeRefreshHome.isRefreshing = true
+            }
             try {
                 val handle = GitTrackRepository.getConnectedGithubHandle(appContext)
                 val trackedPairs = GitTrackRepository.getTrackedDevelopersFromFirestore()

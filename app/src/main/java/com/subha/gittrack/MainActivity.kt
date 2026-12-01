@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.HapticFeedbackConstants
 import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
@@ -94,7 +95,17 @@ class MainActivity : AppCompatActivity() {
             label.setTextColor(color)
             if (isActive) {
                 pill.setBackgroundResource(R.drawable.bg_nav_pill_active)
+                pill.scaleX = 0.88f
+                pill.scaleY = 0.88f
+                pill.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(120)
+                    .start()
             } else {
+                pill.animate().cancel()
+                pill.scaleX = 1f
+                pill.scaleY = 1f
                 pill.background = null
             }
         }
@@ -160,18 +171,20 @@ class MainActivity : AppCompatActivity() {
     private fun navigateToTab(@IdRes destinationId: Int) {
         if (navController.currentDestination?.id == destinationId) return
 
-        if (destinationId == R.id.homeFragment) {
-            navController.popBackStack(R.id.homeFragment, false)
-            return
-        }
+        window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
         val navOptions = NavOptions.Builder()
             .setLaunchSingleTop(true)
-            .setEnterAnim(android.R.anim.fade_in)
-            .setExitAnim(android.R.anim.fade_out)
-            .setPopEnterAnim(android.R.anim.fade_in)
-            .setPopExitAnim(android.R.anim.fade_out)
-            .setPopUpTo(R.id.homeFragment, inclusive = false)
+            .setRestoreState(true)
+            .setEnterAnim(R.anim.nav_tab_enter)
+            .setExitAnim(R.anim.nav_tab_exit)
+            .setPopEnterAnim(R.anim.nav_tab_enter)
+            .setPopExitAnim(R.anim.nav_tab_exit)
+            .setPopUpTo(
+                R.id.homeFragment,
+                inclusive = false,
+                saveState = true
+            )
             .build()
 
         navController.navigate(destinationId, null, navOptions)
