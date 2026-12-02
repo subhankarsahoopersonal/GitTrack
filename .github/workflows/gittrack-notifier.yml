@@ -4,6 +4,17 @@ on:
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
+    inputs:
+      test_mode:
+        description: "Notification mode"
+        required: true
+        default: "normal"
+        type: choice
+        options:
+          - normal
+          - test_ping
+          - force_streak_guard
+          - force_weekly_digest
 
 permissions:
   contents: read
@@ -33,4 +44,5 @@ jobs:
         env:
           GOOGLE_CLOUD_PROJECT: "github-commit-tracker-6969"
           GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TEST_MODE: ${{ github.event.inputs.test_mode || 'normal' }}
         run: python scripts/gittrack_notifier.py
