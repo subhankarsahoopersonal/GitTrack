@@ -142,8 +142,11 @@ object GitTrackRepository {
         val cleaned = token.trim()
         if (cleaned.isBlank()) return@withContext false to "Token cannot be empty"
 
-        val json = httpGetJson("https://api.github.com/rate_limit", overrideToken = cleaned)
-            ?: return@withContext false to "Invalid or expired GitHub token"
+        val json = httpGetJson(
+            url = "https://api.github.com/rate_limit",
+            overrideToken = cleaned,
+            bypassCache = true
+        ) ?: return@withContext false to "Invalid or expired GitHub token"
 
         val core = json.optJSONObject("resources")?.optJSONObject("core")
         val limit = core?.optInt("limit", 0) ?: 0
@@ -367,7 +370,7 @@ object GitTrackRepository {
     }
 
     // -------------------------------------------------------------------------
-    // GITHUB LIVE API (CONCURRENT + RAM & DISK CACHED)
+    // GITHUB LIVE API (CONCURRENT + RAM & DISK CACHED + SERVER CACHE BYPASS)
     // -------------------------------------------------------------------------
 
     suspend fun fetchUserStats(username: String, forceRefresh: Boolean = false): GitHubUserStats? =
@@ -375,24 +378,38 @@ object GitTrackRepository {
             val key = username.trim().lowercase(Locale.US)
             if (key.isEmpty()) return@withContext null
 
-            if (!forceRefresh) {
-                val cached = getOrLoadStatsEntry(key)
-                if (cached != null && System.currentTimeMillis() - cached.timestamp < STATS_CACHE_MS) {
-                    return@withContext cached.data
-                }
+            val existingCached = getOrLoadStatsEntry(key)
+            if (!forceRefresh && existingCached != null &&
+                System.currentTimeMillis() - existingCached.timestamp < STATS_CACHE_MS
+            ) {
+                return@withContext existingCached.data
             }
 
             try {
                 coroutineScope {
-                    val profileDeferred = async { httpGetJson("https://api.github.com/users/$username") }
+                    val profileDeferred = async {
+                        httpGetJson(
+                            url = "https://api.github.com/users/$username",
+                            bypassCache = forceRefresh
+                        )
+                    }
                     val reposDeferred = async {
-                        httpGetArray("https://api.github.com/users/$username/repos?per_page=100&sort=pushed&type=owner")
+                        httpGetArray(
+                            url = "https://api.github.com/users/$username/repos?per_page=100&sort=pushed&type=owner",
+                            bypassCache = forceRefresh
+                        )
                     }
                     val prsDeferred = async {
-                        httpGetJson("https://api.github.com/search/issues?q=author:$username+type:pr+is:merged&per_page=1")
+                        httpGetJson(
+                            url = "https://api.github.com/search/issues?q=author:$username+type:pr+is:merged&per_page=1",
+                            bypassCache = forceRefresh
+                        )
                     }
                     val contribDeferred = async {
-                        httpGetJson("https://github-contributions-api.jogruber.de/v4/$username?y=last")
+                        httpGetJson(
+                            url = "https://github-contributions-api.jogruber.de/v4/$username?y=last",
+                            bypassCache = forceRefresh
+                        )
                     }
 
                     val profileJson = profileDeferred.await() ?: return@coroutineScope null
@@ -414,7 +431,7 @@ object GitTrackRepository {
                     // Merged PR count
                     val prsMerged = prsDeferred.await()?.optInt("total_count", 0) ?: 0
 
-                    // Contributions & Streak math
+                    // Contributions & Streak math (preserve cached data if Jogruber temporarily fails)
                     val contributions = mutableListOf<ContributionDay>()
                     var commitsYear = 0
                     val contribJson = contribDeferred.await()
@@ -437,6 +454,9 @@ object GitTrackRepository {
                         if (commitsYear == 0) {
                             commitsYear = contributions.sumOf { it.count }
                         }
+                    } else if (existingCached != null) {
+                        contributions.addAll(existingCached.data.contributions)
+                        commitsYear = existingCached.data.commitsYear
                     }
 
                     val (currentStreak, bestStreak) = calculateStreaks(contributions)
@@ -502,9 +522,11 @@ object GitTrackRepository {
             return existingCached.data.map { it.copy(timeAgo = formatTimeAgo(it.timestampMillis)) }
         }
 
-        val eventsArray = httpGetArray("https://api.github.com/users/$username/events/public?per_page=15")
-            ?: return existingCached?.data?.map { it.copy(timeAgo = formatTimeAgo(it.timestampMillis)) }
-                ?: emptyList()
+        val eventsArray = httpGetArray(
+            url = "https://api.github.com/users/$username/events/public?per_page=15",
+            bypassCache = forceRefresh
+        ) ?: return existingCached?.data?.map { it.copy(timeAgo = formatTimeAgo(it.timestampMillis)) }
+            ?: emptyList()
 
         val result = mutableListOf<FriendFeedEvent>()
         val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
@@ -826,15 +848,28 @@ object GitTrackRepository {
         }
     }
 
-    private fun httpGetString(url: String, overrideToken: String? = null): String? {
+    private fun httpGetString(
+        url: String,
+        overrideToken: String? = null,
+        bypassCache: Boolean = false
+    ): String? {
         val builder = Request.Builder()
             .url(url)
             .header("User-Agent", "GitTrack-Android")
-            .header("Accept", "application/vnd.github+json")
 
-        val tokenToUse = overrideToken ?: githubPat
-        if (url.startsWith("https://api.github.com/") && !tokenToUse.isNullOrBlank()) {
-            builder.header("Authorization", "Bearer $tokenToUse")
+        if (url.startsWith("https://api.github.com/")) {
+            builder.header("Accept", "application/vnd.github+json")
+            val tokenToUse = overrideToken ?: githubPat
+            if (!tokenToUse.isNullOrBlank()) {
+                builder.header("Authorization", "Bearer $tokenToUse")
+            }
+        } else {
+            builder.header("Accept", "application/json")
+        }
+
+        if (bypassCache) {
+            builder.header("Cache-Control", "no-cache")
+            builder.header("Pragma", "no-cache")
         }
 
         return try {
@@ -851,8 +886,12 @@ object GitTrackRepository {
         }
     }
 
-    private fun httpGetJson(url: String, overrideToken: String? = null): JSONObject? {
-        val body = httpGetString(url, overrideToken) ?: return null
+    private fun httpGetJson(
+        url: String,
+        overrideToken: String? = null,
+        bypassCache: Boolean = false
+    ): JSONObject? {
+        val body = httpGetString(url, overrideToken, bypassCache) ?: return null
         return try {
             JSONObject(body)
         } catch (_: Exception) {
@@ -860,8 +899,11 @@ object GitTrackRepository {
         }
     }
 
-    private fun httpGetArray(url: String): JSONArray? {
-        val body = httpGetString(url) ?: return null
+    private fun httpGetArray(
+        url: String,
+        bypassCache: Boolean = false
+    ): JSONArray? {
+        val body = httpGetString(url, bypassCache = bypassCache) ?: return null
         return try {
             JSONArray(body)
         } catch (_: Exception) {

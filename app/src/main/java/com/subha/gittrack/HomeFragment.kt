@@ -10,7 +10,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.annotation.IdRes
 import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
@@ -19,13 +18,11 @@ import androidx.navigation.fragment.findNavController
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import coil.load
 import com.google.android.material.card.MaterialCardView
+import com.subha.gittrack.UiMotion.animateCountTo
+import com.subha.gittrack.UiMotion.applySpringPress
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
-import java.util.Locale
-import com.subha.gittrack.UiMotion.animateCountTo
-import com.subha.gittrack.UiMotion.applySpringPress
 
 class HomeFragment : Fragment() {
 
@@ -43,6 +40,9 @@ class HomeFragment : Fragment() {
 
     private var loadJob: Job? = null
     private var hasLoadedOnce = false
+    private var lastBoundStats: GitHubUserStats? = null
+    private var lastBoundFeed: List<FriendFeedEvent>? = null
+    private var lastBoundNoFriends: Boolean? = null
     private var latestFeedEvents: List<FriendFeedEvent> = emptyList()
     private var hasNoTrackedFriends = false
 
@@ -112,6 +112,14 @@ class HomeFragment : Fragment() {
         loadDashboardData(forceRefresh = false)
     }
 
+    override fun onDestroyView() {
+        loadJob?.cancel()
+        lastBoundStats = null
+        lastBoundFeed = null
+        lastBoundNoFriends = null
+        super.onDestroyView()
+    }
+
     private fun showInitialLoadingState() {
         tvStreakDays.text = "--"
         tvBestStreak.text = "Best: --"
@@ -176,6 +184,7 @@ class HomeFragment : Fragment() {
                             bindUserStats(stats)
                         }
                         handle.isBlank() -> {
+                            lastBoundStats = null
                             tvStreakDays.text = "--"
                             tvBestStreak.text = "Best: --"
                             tvStreakGrowthText.text = "Link GitHub in Profile"
@@ -213,7 +222,8 @@ class HomeFragment : Fragment() {
     }
 
     private fun bindUserStats(stats: GitHubUserStats) {
-        val formatter = NumberFormat.getIntegerInstance(Locale.US)
+        if (stats == lastBoundStats) return
+        lastBoundStats = stats
 
         ivHeaderAvatar.load(stats.avatarUrl) {
             crossfade(true)
@@ -333,6 +343,10 @@ class HomeFragment : Fragment() {
     }
 
     private fun bindFriendsFeed(events: List<FriendFeedEvent>, noFriendsTracked: Boolean) {
+        if (events == lastBoundFeed && noFriendsTracked == lastBoundNoFriends) return
+        lastBoundFeed = events
+        lastBoundNoFriends = noFriendsTracked
+
         layoutFriendsFeedContainer.removeAllViews()
         val monoFont = ResourcesCompat.getFont(requireContext(), R.font.jetbrains_mono)
 
