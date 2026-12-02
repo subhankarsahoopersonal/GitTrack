@@ -221,8 +221,7 @@ class SettingsFragment : Fragment() {
         btnSignOut.isEnabled = false
         tvSignOutLabel.text = "Signing out..."
 
-        GitTrackRepository.clearCache()
-        GitTrackRepository.clearGithubToken(requireContext())
+        GitTrackRepository.clearLocalSession(requireContext())
         FirebaseAuth.getInstance().signOut()
 
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)

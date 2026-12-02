@@ -222,11 +222,24 @@ object GitTrackRepository {
         return try {
             val doc = db.collection("users").document(userId).get().await()
             val remote = doc.getString("githubHandle").orEmpty()
-            if (remote.isNotBlank() && remote != local) {
-                prefs.edit().putString(KEY_GITHUB_HANDLE, remote).apply()
-                remote
-            } else {
-                local.ifBlank { remote }
+            when {
+                remote.isNotBlank() -> {
+                    if (remote != local) {
+                        prefs.edit().putString(KEY_GITHUB_HANDLE, remote).apply()
+                    }
+                    remote
+                }
+                local.isNotBlank() -> {
+                    // Self-heal: backfill local handle up to Firestore
+                    db.collection("users").document(userId)
+                        .set(
+                            mapOf("githubHandle" to local, "updatedAt" to System.currentTimeMillis()),
+                            SetOptions.merge()
+                        )
+                        .await()
+                    local
+                }
+                else -> ""
             }
         } catch (e: Exception) {
             Log.w(TAG, "Firestore handle read failed, using local cache", e)
@@ -929,5 +942,15 @@ object GitTrackRepository {
         } catch (_: Exception) {
             "-"
         }
+    }
+
+    fun clearLocalSession(context: Context) {
+        ensureContext(context)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_GITHUB_HANDLE)
+            .apply()
+        clearCache()
+        clearGithubToken(context)
     }
 }
