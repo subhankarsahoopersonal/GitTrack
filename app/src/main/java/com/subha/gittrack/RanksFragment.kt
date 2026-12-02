@@ -2,19 +2,24 @@ package com.subha.gittrack
 
 import android.graphics.Color
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.fragment.app.Fragment
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import coil.load
 import com.google.android.material.card.MaterialCardView
+import com.subha.gittrack.UiMotion.animateCountTo
+import com.subha.gittrack.UiMotion.animateStaggeredEntry
+import com.subha.gittrack.UiMotion.applySpringPress
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -32,7 +37,11 @@ data class RankedDeveloper(
 
 class RanksFragment : Fragment() {
 
-    private enum class Timeframe { WEEKLY, MONTHLY, ALL_TIME }
+    private enum class Timeframe(val index: Int) {
+        WEEKLY(0),
+        MONTHLY(1),
+        ALL_TIME(2)
+    }
 
     private var activeTimeframe = Timeframe.WEEKLY
     private var developers: List<RankedDeveloper> = emptyList()
@@ -42,11 +51,10 @@ class RanksFragment : Fragment() {
     private lateinit var tvRanksSubtitle: TextView
     private lateinit var tvYourRankBadge: TextView
 
-    private lateinit var tabWeekly: MaterialCardView
+    private lateinit var segmentedContainer: FrameLayout
+    private lateinit var tabSliderIndicator: View
     private lateinit var tvTabWeekly: TextView
-    private lateinit var tabMonthly: MaterialCardView
     private lateinit var tvTabMonthly: TextView
-    private lateinit var tabAllTime: MaterialCardView
     private lateinit var tvTabAllTime: TextView
 
     private lateinit var ivPodium1Avatar: ImageView
@@ -76,11 +84,10 @@ class RanksFragment : Fragment() {
         tvRanksSubtitle = view.findViewById(R.id.tvRanksSubtitle)
         tvYourRankBadge = view.findViewById(R.id.tvYourRankBadge)
 
-        tabWeekly = view.findViewById(R.id.tabWeekly)
+        segmentedContainer = view.findViewById(R.id.segmentedContainer)
+        tabSliderIndicator = view.findViewById(R.id.tabSliderIndicator)
         tvTabWeekly = view.findViewById(R.id.tvTabWeekly)
-        tabMonthly = view.findViewById(R.id.tabMonthly)
         tvTabMonthly = view.findViewById(R.id.tvTabMonthly)
-        tabAllTime = view.findViewById(R.id.tabAllTime)
         tvTabAllTime = view.findViewById(R.id.tvTabAllTime)
 
         ivPodium1Avatar = view.findViewById(R.id.ivPodium1Avatar)
@@ -104,14 +111,51 @@ class RanksFragment : Fragment() {
             loadLiveLeaderboard(forceRefresh = true)
         }
 
-        tabWeekly.setOnClickListener { selectTimeframe(Timeframe.WEEKLY) }
-        tabMonthly.setOnClickListener { selectTimeframe(Timeframe.MONTHLY) }
-        tabAllTime.setOnClickListener { selectTimeframe(Timeframe.ALL_TIME) }
+        tvTabWeekly.setOnClickListener { onTimeframeClicked(Timeframe.WEEKLY) }
+        tvTabMonthly.setOnClickListener { onTimeframeClicked(Timeframe.MONTHLY) }
+        tvTabAllTime.setOnClickListener { onTimeframeClicked(Timeframe.ALL_TIME) }
+
+        // Size & snap the neon slider cleanly on first layout
+        segmentedContainer.post {
+            if (isAdded) positionSlider(activeTimeframe.index, animate = false)
+        }
 
         if (!bindCachedLeaderboard()) {
             showInitialLoadingState()
         }
         loadLiveLeaderboard(forceRefresh = false)
+    }
+
+    private fun onTimeframeClicked(timeframe: Timeframe) {
+        if (activeTimeframe == timeframe) return
+        segmentedContainer.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        selectTimeframe(timeframe, animateSlider = true)
+    }
+
+    private fun positionSlider(index: Int, animate: Boolean) {
+        val innerWidth = segmentedContainer.width -
+                segmentedContainer.paddingLeft -
+                segmentedContainer.paddingRight
+        if (innerWidth <= 0) return
+
+        val tabWidth = innerWidth / 3f
+        val params = tabSliderIndicator.layoutParams
+        if (params.width != tabWidth.toInt()) {
+            params.width = tabWidth.toInt()
+            tabSliderIndicator.layoutParams = params
+        }
+
+        val targetX = index * tabWidth
+        tabSliderIndicator.animate().cancel()
+        if (animate) {
+            tabSliderIndicator.animate()
+                .translationX(targetX)
+                .setDuration(220L)
+                .setInterpolator(FastOutSlowInInterpolator())
+                .start()
+        } else {
+            tabSliderIndicator.translationX = targetX
+        }
     }
 
     private fun showInitialLoadingState() {
@@ -146,7 +190,7 @@ class RanksFragment : Fragment() {
         }
         if (cached.isNotEmpty()) {
             developers = cached
-            selectTimeframe(activeTimeframe)
+            selectTimeframe(activeTimeframe, animateSlider = false)
             return true
         }
         return false
@@ -203,17 +247,18 @@ class RanksFragment : Fragment() {
                         tvRanksSubtitle.text = "Offline or rate-limited • pull to retry"
                         tvYourRankBadge.text = "OFFLINE"
                     } else if (forceRefresh) {
-                        Toast.makeText(
-                            requireContext(),
-                            "Could not refresh leaderboard — pull to retry",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        GitTrackSnackbar.show(
+                            activity = requireActivity(),
+                            message = "Could not refresh leaderboard",
+                            type = GitTrackSnackbar.Type.ERROR,
+                            actionLabel = "Retry"
+                        ) { loadLiveLeaderboard(forceRefresh = true) }
                     }
                     return@launch
                 }
 
                 developers = loaded
-                selectTimeframe(activeTimeframe)
+                selectTimeframe(activeTimeframe, animateSlider = false)
             } finally {
                 if (isAdded) {
                     swipeRefreshRanks.isRefreshing = false
@@ -222,12 +267,13 @@ class RanksFragment : Fragment() {
         }
     }
 
-    private fun selectTimeframe(timeframe: Timeframe) {
+    private fun selectTimeframe(timeframe: Timeframe, animateSlider: Boolean) {
         activeTimeframe = timeframe
 
-        styleTab(tabWeekly, tvTabWeekly, timeframe == Timeframe.WEEKLY)
-        styleTab(tabMonthly, tvTabMonthly, timeframe == Timeframe.MONTHLY)
-        styleTab(tabAllTime, tvTabAllTime, timeframe == Timeframe.ALL_TIME)
+        positionSlider(timeframe.index, animate = animateSlider)
+        styleTabLabel(tvTabWeekly, timeframe == Timeframe.WEEKLY)
+        styleTabLabel(tvTabMonthly, timeframe == Timeframe.MONTHLY)
+        styleTabLabel(tvTabAllTime, timeframe == Timeframe.ALL_TIME)
 
         if (developers.isEmpty()) return
 
@@ -270,15 +316,13 @@ class RanksFragment : Fragment() {
             error(R.drawable.avatar_1)
         }
         name.text = if (dev.isCurrentUser) "You" else dev.username
-        score.text = "${scoreFor(dev, timeframe)}"
+        score.animateCountTo(scoreFor(dev, timeframe), durationMs = 280L)
 
         val openProfile = View.OnClickListener {
             GitHubUrlOpener.openProfile(requireContext(), dev.username)
         }
         avatar.setOnClickListener(openProfile)
         name.setOnClickListener(openProfile)
-        name.text = if (dev.isCurrentUser) "You" else dev.username
-        score.text = "${scoreFor(dev, timeframe)}"
     }
 
     private fun scoreFor(dev: RankedDeveloper, timeframe: Timeframe): Int {
@@ -289,14 +333,8 @@ class RanksFragment : Fragment() {
         }
     }
 
-    private fun styleTab(card: MaterialCardView, label: TextView, isActive: Boolean) {
-        if (isActive) {
-            card.setCardBackgroundColor(Color.parseColor("#39FF88"))
-            label.setTextColor(Color.parseColor("#0B0D12"))
-        } else {
-            card.setCardBackgroundColor(Color.TRANSPARENT)
-            label.setTextColor(Color.parseColor("#9CA3AF"))
-        }
+    private fun styleTabLabel(label: TextView, isActive: Boolean) {
+        label.setTextColor(Color.parseColor(if (isActive) "#0B0D12" else "#9CA3AF"))
     }
 
     private inner class LeaderboardAdapter :
@@ -304,6 +342,7 @@ class RanksFragment : Fragment() {
 
         private var items: List<RankedDeveloper> = emptyList()
         private var timeframe: Timeframe = Timeframe.WEEKLY
+        private var hasAnimatedInitialEntry = false
 
         fun submitData(newItems: List<RankedDeveloper>, newTimeframe: Timeframe) {
             items = newItems
@@ -319,6 +358,10 @@ class RanksFragment : Fragment() {
             val tvYouBadge: TextView = view.findViewById(R.id.tvYouBadge)
             val tvRankStreak: TextView = view.findViewById(R.id.tvRankStreak)
             val tvRankCommits: TextView = view.findViewById(R.id.tvRankCommits)
+
+            init {
+                cardRankRow.applySpringPress(0.975f)
+            }
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RankViewHolder {
@@ -330,10 +373,6 @@ class RanksFragment : Fragment() {
         override fun onBindViewHolder(holder: RankViewHolder, position: Int) {
             val dev = items[position]
             val rank = position + 1
-
-            holder.cardRankRow.setOnClickListener {
-                GitHubUrlOpener.openProfile(holder.itemView.context, dev.username)
-            }
 
             holder.tvRankPosition.text = "#$rank"
             holder.tvRankPosition.setTextColor(
@@ -364,6 +403,17 @@ class RanksFragment : Fragment() {
                 holder.cardRankRow.setCardBackgroundColor(Color.parseColor("#12161D"))
                 holder.cardRankRow.strokeColor = Color.parseColor("#14FFFFFF")
                 holder.tvRankCommits.setTextColor(Color.parseColor("#FFFFFF"))
+            }
+
+            holder.cardRankRow.setOnClickListener {
+                GitHubUrlOpener.openProfile(holder.itemView.context, dev.username)
+            }
+
+            if (!hasAnimatedInitialEntry) {
+                holder.cardRankRow.animateStaggeredEntry(position)
+                if (position == items.lastIndex) {
+                    hasAnimatedInitialEntry = true
+                }
             }
         }
 

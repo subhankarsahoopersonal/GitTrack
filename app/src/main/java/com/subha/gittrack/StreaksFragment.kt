@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Locale
+import com.subha.gittrack.UiMotion.animateCountTo
+import com.subha.gittrack.UiMotion.animateProgressSmooth
 
 class StreaksFragment : Fragment() {
 
@@ -120,15 +122,14 @@ class StreaksFragment : Fragment() {
 
         tvBreakdownCurrent.text = "${stats.currentStreak} days"
         tvBreakdownBest.text = "${stats.bestStreak} days"
-        tvBreakdown16w.text = formatter.format(stats.commits16Weeks)
+        tvBreakdown16w.animateCountTo(stats.commits16Weeks, durationMs = 360L)
         tvBreakdownDailyAvg.text = String.format(Locale.US, "%.1f / d", stats.commits16Weeks / 112.0)
 
         val target = listOf(7, 14, 30, 50, 100, 365).firstOrNull { it > stats.currentStreak } ?: 365
         val remaining = (target - stats.currentStreak).coerceAtLeast(0)
         tvMilestoneTitle.text = "$target-Day Consistency Badge"
         tvMilestoneCount.text = "${stats.currentStreak} / ${target}d"
-        pbMilestone.max = target
-        pbMilestone.progress = stats.currentStreak.coerceAtMost(target)
+        pbMilestone.animateProgressSmooth(stats.currentStreak, target, durationMs = 520L)
         tvMilestoneSub.text = "$remaining days left to unlock • Best run: ${stats.bestStreak}d"
 
         // Defer 112-cell creation by one frame so tab transitions stay smooth
@@ -194,11 +195,12 @@ class StreaksFragment : Fragment() {
                         tvSelectedDayInfo.text = "Unavailable"
                         tvMilestoneSub.text = "Add a read-only GitHub PAT in Profile for 5,000 req/hr"
                     } else if (forceRefresh) {
-                        Toast.makeText(
-                            requireContext(),
-                            "Could not refresh streaks — pull to retry",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        GitTrackSnackbar.show(
+                            activity = requireActivity(),
+                            message = "Could not refresh streaks",
+                            type = GitTrackSnackbar.Type.ERROR,
+                            actionLabel = "Retry"
+                        ) { loadStreaks(forceRefresh = true) }
                     }
                     return@launch
                 }

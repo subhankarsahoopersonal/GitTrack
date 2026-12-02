@@ -28,6 +28,7 @@ import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
 import com.google.android.material.card.MaterialCardView
 import com.google.firebase.messaging.FirebaseMessaging
+import com.subha.gittrack.UiMotion.applySpringPress
 
 class MainActivity : AppCompatActivity() {
 
@@ -65,6 +66,7 @@ class MainActivity : AppCompatActivity() {
         val bottomNavScrim = findViewById<View>(R.id.bottomNavScrim)
         val bottomNavContainer = findViewById<View>(R.id.bottomNavContainer)
         val fabCenterAction = findViewById<MaterialCardView>(R.id.fabCenterAction)
+        fabCenterAction.applySpringPress(0.92f)
         val ivFabCenterIcon = findViewById<ImageView>(R.id.ivFabCenterIcon)
 
         val pillNavDashboard = findViewById<View>(R.id.pillNavDashboard)

@@ -24,6 +24,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
+import com.subha.gittrack.UiMotion.animateCountTo
+import com.subha.gittrack.UiMotion.applySpringPress
 
 class HomeFragment : Fragment() {
 
@@ -99,6 +101,10 @@ class HomeFragment : Fragment() {
         view.findViewById<View>(R.id.cardStreakIcon).setOnClickListener {
             loadDashboardData(forceRefresh = true)
         }
+
+        view.findViewById<View>(R.id.btnNotifications).applySpringPress(0.92f)
+        view.findViewById<View>(R.id.btnHeaderProfile).applySpringPress(0.92f)
+        view.findViewById<View>(R.id.cardStreakIcon).applySpringPress(0.92f)
 
         if (!bindCachedDashboard()) {
             showInitialLoadingState()
@@ -181,11 +187,12 @@ class HomeFragment : Fragment() {
                             if (!hasLoadedOnce) {
                                 tvStreakGrowthText.text = "Offline or rate-limited • pull to retry"
                             } else if (forceRefresh) {
-                                Toast.makeText(
-                                    requireContext(),
-                                    "Could not refresh — check internet or GitHub PAT",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                GitTrackSnackbar.show(
+                                    activity = requireActivity(),
+                                    message = "Could not refresh — check internet or PAT",
+                                    type = GitTrackSnackbar.Type.ERROR,
+                                    actionLabel = "Retry"
+                                ) { loadDashboardData(forceRefresh = true) }
                             }
                         }
                     }
@@ -214,15 +221,15 @@ class HomeFragment : Fragment() {
             error(R.drawable.avatar_1)
         }
 
-        tvStreakDays.text = stats.currentStreak.toString()
+        tvStreakDays.animateCountTo(stats.currentStreak, durationMs = 340L) { it.toString() }
         tvBestStreak.text = "Best: ${stats.bestStreak}d"
 
         val sign = if (stats.growthPercent >= 0) "+" else ""
         tvStreakGrowthText.text = "$sign${stats.growthPercent}% vs last month"
 
-        tvStatCommits.text = formatter.format(stats.commitsYear)
-        tvStatPrs.text = formatter.format(stats.prsMerged)
-        tvStatStars.text = formatter.format(stats.starsEarned)
+        tvStatCommits.animateCountTo(stats.commitsYear, durationMs = 360L)
+        tvStatPrs.animateCountTo(stats.prsMerged, durationMs = 320L)
+        tvStatStars.animateCountTo(stats.starsEarned, durationMs = 320L)
 
         if (stats.contributions.size >= 7) {
             renderWeekStrip(stats.contributions.takeLast(7))
@@ -343,6 +350,7 @@ class HomeFragment : Fragment() {
         val displayEvents = events.take(4)
         displayEvents.forEachIndexed { index, event ->
             val row = LinearLayout(requireContext()).apply {
+                applySpringPress(0.98f)
                 isClickable = true
                 isFocusable = true
                 val outValue = android.util.TypedValue()
