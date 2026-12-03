@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="shortcut_streaks"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_streaks"
+        android:shortcutShortLabel="@string/shortcut_streaks_short"
+        android:shortcutLongLabel="@string/shortcut_streaks_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.subha.gittrack"
+            android:targetClass="com.subha.gittrack.MainActivity">
+            <extra
+                android:name="target_tab"
+                android:value="streaks" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_add_dev"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add_dev"
+        android:shortcutShortLabel="@string/shortcut_add_dev_short"
+        android:shortcutLongLabel="@string/shortcut_add_dev_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.subha.gittrack"
+            android:targetClass="com.subha.gittrack.MainActivity">
+            <extra
+                android:name="target_tab"
+                android:value="manage" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_ranks"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ranks"
+        android:shortcutShortLabel="@string/shortcut_ranks_short"
+        android:shortcutLongLabel="@string/shortcut_ranks_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.subha.gittrack"
+            android:targetClass="com.subha.gittrack.MainActivity">
+            <extra
+                android:name="target_tab"
+                android:value="ranks" />
+        </intent>
+    </shortcut>
+
+</shortcuts>

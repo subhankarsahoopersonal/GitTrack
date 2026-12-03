@@ -1,4 +1,11 @@
 <resources>
     <string name="app_name">GitTrack</string>
     <string name="my_web_client_id">81981764750-gvqdh5f0b082q87tgr56o2c46jv1bkkt.apps.googleusercontent.com</string>
+    <!-- Launcher App Shortcuts -->
+    <string name="shortcut_streaks_short">Streaks</string>
+    <string name="shortcut_streaks_long">View Streak Analytics</string>
+    <string name="shortcut_add_dev_short">Add Dev</string>
+    <string name="shortcut_add_dev_long">Add Developer</string>
+    <string name="shortcut_ranks_short">Leaderboard</string>
+    <string name="shortcut_ranks_long">Open Leaderboard</string>
 </resources>
