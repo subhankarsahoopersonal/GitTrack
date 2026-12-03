@@ -31,6 +31,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.subha.gittrack.UiMotion.applyTopStatusBarInset
 
 class HomeFragment : Fragment() {
 
@@ -76,6 +77,7 @@ class HomeFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        view.findViewById<View>(R.id.scrollHome).applyTopStatusBarInset()
 
         swipeRefreshHome = view.findViewById(R.id.swipeRefreshHome)
         ivHeaderAvatar = view.findViewById(R.id.ivHeaderAvatar)

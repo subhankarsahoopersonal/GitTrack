@@ -24,7 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
-
+import com.subha.gittrack.UiMotion.applyTopStatusBarInset
 data class RankedDeveloper(
     val username: String,
     val avatarUrl: String,
@@ -79,6 +79,7 @@ class RanksFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        view.findViewById<View>(R.id.ranksScrollView).applyTopStatusBarInset()
 
         swipeRefreshRanks = view.findViewById(R.id.swipeRefreshRanks)
         tvRanksSubtitle = view.findViewById(R.id.tvRanksSubtitle)

@@ -32,210 +32,202 @@
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent" />
 
-    <!-- Floating Dark-Glass Dock -->
-    <com.google.android.material.card.MaterialCardView
+    <!-- Floating Top-Lit Dark-Glass Dock -->
+    <LinearLayout
         android:id="@+id/bottomNavContainer"
         android:layout_width="0dp"
         android:layout_height="68dp"
         android:layout_marginHorizontal="16dp"
         android:layout_marginBottom="12dp"
+        android:background="@drawable/bg_glass_dock_toplit"
+        android:elevation="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp"
         android:visibility="gone"
-        app:cardBackgroundColor="#F012161D"
-        app:cardCornerRadius="22dp"
-        app:cardElevation="12dp"
+        android:weightSum="5"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:strokeColor="#1FFFFFFF"
-        app:strokeWidth="1dp">
+        app:layout_constraintStart_toStartOf="parent">
 
+        <!-- 1. Dashboard -->
         <LinearLayout
-            android:layout_width="match_parent"
+            android:id="@+id/navDashboard"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="6dp"
-            android:weightSum="5">
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
 
-            <!-- 1. Dashboard -->
-            <LinearLayout
-                android:id="@+id/navDashboard"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <FrameLayout
-                    android:id="@+id/pillNavDashboard"
-                    android:layout_width="44dp"
-                    android:layout_height="28dp"
-                    android:background="@drawable/bg_nav_pill_active">
-
-                    <ImageView
-                        android:id="@+id/ivNavDashboard"
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_dashboard"
-                        app:tint="#39FF88" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/tvNavDashboard"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:fontFamily="@font/jetbrains_mono"
-                    android:text="Home"
-                    android:textColor="#39FF88"
-                    android:textSize="9.5sp" />
-            </LinearLayout>
-
-            <!-- 2. Streaks -->
-            <LinearLayout
-                android:id="@+id/navStreaks"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <FrameLayout
-                    android:id="@+id/pillNavStreaks"
-                    android:layout_width="44dp"
-                    android:layout_height="28dp">
-
-                    <ImageView
-                        android:id="@+id/ivNavStreaks"
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_flame_outline"
-                        app:tint="#6B7280" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/tvNavStreaks"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:fontFamily="@font/jetbrains_mono"
-                    android:text="Streaks"
-                    android:textColor="#6B7280"
-                    android:textSize="9.5sp" />
-            </LinearLayout>
-
-            <!-- 3. Integrated Squircle Center Action (Manage) -->
             <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1">
+                android:id="@+id/pillNavDashboard"
+                android:layout_width="44dp"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_nav_pill_active">
 
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/fabCenterAction"
-                    android:layout_width="46dp"
-                    android:layout_height="46dp"
+                <ImageView
+                    android:id="@+id/ivNavDashboard"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
                     android:layout_gravity="center"
-                    android:clickable="true"
-                    android:focusable="true"
-                    app:cardBackgroundColor="#1F39FF88"
-                    app:cardCornerRadius="14dp"
-                    app:cardElevation="0dp"
-                    app:rippleColor="#4D39FF88"
-                    app:strokeColor="#5939FF88"
-                    app:strokeWidth="1dp">
-
-                    <ImageView
-                        android:id="@+id/ivFabCenterIcon"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_github_logo"
-                        app:tint="#39FF88" />
-                </com.google.android.material.card.MaterialCardView>
+                    android:src="@drawable/ic_dashboard"
+                    app:tint="#39FF88" />
             </FrameLayout>
 
-            <!-- 4. Ranks -->
-            <LinearLayout
-                android:id="@+id/navRanks"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <FrameLayout
-                    android:id="@+id/pillNavRanks"
-                    android:layout_width="44dp"
-                    android:layout_height="28dp">
-
-                    <ImageView
-                        android:id="@+id/ivNavRanks"
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_trophy"
-                        app:tint="#6B7280" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/tvNavRanks"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:fontFamily="@font/jetbrains_mono"
-                    android:text="Ranks"
-                    android:textColor="#6B7280"
-                    android:textSize="9.5sp" />
-            </LinearLayout>
-
-            <!-- 5. Profile -->
-            <LinearLayout
-                android:id="@+id/navProfile"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <FrameLayout
-                    android:id="@+id/pillNavProfile"
-                    android:layout_width="44dp"
-                    android:layout_height="28dp">
-
-                    <ImageView
-                        android:id="@+id/ivNavProfile"
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_user"
-                        app:tint="#6B7280" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/tvNavProfile"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
-                    android:fontFamily="@font/jetbrains_mono"
-                    android:text="Profile"
-                    android:textColor="#6B7280"
-                    android:textSize="9.5sp" />
-            </LinearLayout>
+            <TextView
+                android:id="@+id/tvNavDashboard"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="@font/jetbrains_mono"
+                android:text="Home"
+                android:textColor="#39FF88"
+                android:textSize="9.5sp" />
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+
+        <!-- 2. Streaks -->
+        <LinearLayout
+            android:id="@+id/navStreaks"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/pillNavStreaks"
+                android:layout_width="44dp"
+                android:layout_height="28dp">
+
+                <ImageView
+                    android:id="@+id/ivNavStreaks"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_flame_outline"
+                    app:tint="#6B7280" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvNavStreaks"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="@font/jetbrains_mono"
+                android:text="Streaks"
+                android:textColor="#6B7280"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+
+        <!-- 3. Integrated Squircle Center Action (Manage) -->
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/fabCenterAction"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                app:cardBackgroundColor="#1F39FF88"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="0dp"
+                app:rippleColor="#4D39FF88"
+                app:strokeColor="#5939FF88"
+                app:strokeWidth="1dp">
+
+                <ImageView
+                    android:id="@+id/ivFabCenterIcon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_github_logo"
+                    app:tint="#39FF88" />
+            </com.google.android.material.card.MaterialCardView>
+        </FrameLayout>
+
+        <!-- 4. Ranks -->
+        <LinearLayout
+            android:id="@+id/navRanks"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/pillNavRanks"
+                android:layout_width="44dp"
+                android:layout_height="28dp">
+
+                <ImageView
+                    android:id="@+id/ivNavRanks"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_trophy"
+                    app:tint="#6B7280" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvNavRanks"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="@font/jetbrains_mono"
+                android:text="Ranks"
+                android:textColor="#6B7280"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+
+        <!-- 5. Profile -->
+        <LinearLayout
+            android:id="@+id/navProfile"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/pillNavProfile"
+                android:layout_width="44dp"
+                android:layout_height="28dp">
+
+                <ImageView
+                    android:id="@+id/ivNavProfile"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_user"
+                    app:tint="#6B7280" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvNavProfile"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="@font/jetbrains_mono"
+                android:text="Profile"
+                android:textColor="#6B7280"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -3,6 +3,7 @@ package com.subha.gittrack
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -10,17 +11,17 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Locale
 import com.subha.gittrack.UiMotion.animateCountTo
 import com.subha.gittrack.UiMotion.animateProgressSmooth
+import com.subha.gittrack.UiMotion.applySpringPress
+import com.subha.gittrack.UiMotion.applyTopStatusBarInset
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 class StreaksFragment : Fragment() {
 
@@ -63,6 +64,7 @@ class StreaksFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        view.findViewById<View>(R.id.streaksScrollView)?.applyTopStatusBarInset()
 
         swipeRefreshStreaks = view.findViewById(R.id.swipeRefreshStreaks)
         tvStreaksSubtitle = view.findViewById(R.id.tvStreaksSubtitle)
@@ -85,6 +87,39 @@ class StreaksFragment : Fragment() {
         swipeRefreshStreaks.setProgressBackgroundColorSchemeColor(Color.parseColor("#161B22"))
         swipeRefreshStreaks.setOnRefreshListener {
             loadStreaks(forceRefresh = true)
+        }
+
+        view.findViewById<View>(R.id.btnShareStreak)?.let { btnShare ->
+            btnShare.applySpringPress(0.90f)
+            btnShare.setOnClickListener {
+                val stats = lastBoundStats
+                if (stats == null) {
+                    GitTrackSnackbar.show(
+                        activity = requireActivity(),
+                        message = "Wait for streak stats to load first",
+                        type = GitTrackSnackbar.Type.INFO
+                    )
+                    return@setOnClickListener
+                }
+
+                btnShare.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                btnShare.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch {
+                    try {
+                        StreakShareCardGenerator.shareStreakCard(requireContext(), stats)
+                    } catch (_: Exception) {
+                        if (isAdded) {
+                            GitTrackSnackbar.show(
+                                activity = requireActivity(),
+                                message = "Could not generate streak card",
+                                type = GitTrackSnackbar.Type.ERROR
+                            )
+                        }
+                    } finally {
+                        if (isAdded) btnShare.isEnabled = true
+                    }
+                }
+            }
         }
 
         val cachedHandle = GitTrackRepository.getCachedHandle(requireContext())
@@ -115,7 +150,6 @@ class StreaksFragment : Fragment() {
         if (stats == lastBoundStats) return
         lastBoundStats = stats
 
-        val formatter = NumberFormat.getIntegerInstance(Locale.US)
         tvStreaksSubtitle.text = "@${stats.username} • 16-week heatmap"
         tvStreaksBadge.text = "${stats.currentStreak} DAYS"
         tvSelectedDayInfo.text = "Tap a square"
@@ -132,7 +166,6 @@ class StreaksFragment : Fragment() {
         pbMilestone.animateProgressSmooth(stats.currentStreak, target, durationMs = 520L)
         tvMilestoneSub.text = "$remaining days left to unlock • Best run: ${stats.bestStreak}d"
 
-        // Defer 112-cell creation by one frame so tab transitions stay smooth
         val last112 = stats.contributions.takeLast(112)
         heatmapContainer.post {
             if (!isAdded || view == null) return@post
@@ -162,7 +195,6 @@ class StreaksFragment : Fragment() {
     private fun loadStreaks(forceRefresh: Boolean) {
         val appContext = requireContext().applicationContext
 
-        // Skip redundant background work on tab switch when cache is still fresh
         if (!forceRefresh && hasLoadedOnce) {
             val cachedHandle = GitTrackRepository.getCachedHandle(appContext)
             if (cachedHandle.isNotBlank() && GitTrackRepository.isUserStatsFresh(cachedHandle)) {

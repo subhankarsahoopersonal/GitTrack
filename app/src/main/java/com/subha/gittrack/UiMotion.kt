@@ -5,6 +5,9 @@ import android.animation.ObjectAnimator
 import android.animation.StateListAnimator
 import android.animation.ValueAnimator
 import android.view.View
+import android.view.ViewGroup
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.ProgressBar
@@ -123,5 +126,20 @@ object UiMotion {
             .setDuration(200L)
             .setInterpolator(FastOutSlowInInterpolator())
             .start()
+    }
+
+    fun View.applyTopStatusBarInset() {
+        val initialTop = paddingTop
+        if (this is android.view.ViewGroup) {
+            clipToPadding = false
+        }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
+            val statusTop = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.statusBars()
+            ).top
+            v.setPadding(v.paddingLeft, initialTop + statusTop, v.paddingRight, v.paddingBottom)
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(this)
     }
 }

@@ -25,7 +25,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:paddingBottom="110dp"
+            android:paddingBottom="112dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -102,6 +102,25 @@
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Shareable Streak Card Button -->
+                    <FrameLayout
+                        android:id="@+id/btnShareStreak"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_glass_card_toplit"
+                        android:clickable="true"
+                        android:contentDescription="Share streak card"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_share"
+                            app:tint="#39FF88" />
+                    </FrameLayout>
                 </LinearLayout>
 
                 <!-- 2. Contribution Heatmap Card -->

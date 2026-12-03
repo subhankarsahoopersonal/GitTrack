@@ -12,7 +12,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
@@ -22,12 +21,15 @@ import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.messaging.FirebaseMessaging
+import com.subha.gittrack.UiMotion.applySpringPress
+import com.subha.gittrack.UiMotion.applyTopStatusBarInset
 import kotlinx.coroutines.launch
 
 class SettingsFragment : Fragment() {
 
     private companion object {
         const val PREFS_NAME = "gittrack_prefs"
+        const val KEY_GITHUB_HANDLE = "connected_github_handle"
         const val KEY_FRIEND_ALERTS = "fcm_friend_alerts"
         const val KEY_STREAK_GUARD = "fcm_streak_guard"
         const val KEY_WEEKLY_DIGEST = "fcm_weekly_digest"
@@ -36,6 +38,9 @@ class SettingsFragment : Fragment() {
     private lateinit var ivProfileAvatar: ImageView
     private lateinit var etOwnGithubHandle: EditText
     private lateinit var tvGithubConnectionStatus: TextView
+    private lateinit var etGithubPat: EditText
+    private lateinit var tvPatStatus: TextView
+    private lateinit var btnClearGithubPat: TextView
     private lateinit var btnSignOut: View
     private lateinit var tvSignOutLabel: TextView
 
@@ -49,13 +54,24 @@ class SettingsFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        view.findViewById<View>(R.id.scrollSettings)?.applyTopStatusBarInset()
 
         val prefs = requireContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         ivProfileAvatar = view.findViewById(R.id.ivProfileAvatar)
         etOwnGithubHandle = view.findViewById(R.id.etOwnGithubHandle)
         tvGithubConnectionStatus = view.findViewById(R.id.tvGithubConnectionStatus)
+        etGithubPat = view.findViewById(R.id.etGithubPat)
+        tvPatStatus = view.findViewById(R.id.tvPatStatus)
+        btnClearGithubPat = view.findViewById(R.id.btnClearGithubPat)
         btnSignOut = view.findViewById(R.id.btnSignOut)
         tvSignOutLabel = view.findViewById(R.id.tvSignOutLabel)
+
+        val btnSaveHandle = view.findViewById<View>(R.id.btnSaveGithubHandle)
+        val btnSavePat = view.findViewById<View>(R.id.btnSaveGithubPat)
+
+        btnSaveHandle.applySpringPress(0.94f)
+        btnSavePat.applySpringPress(0.94f)
+        btnSignOut.applySpringPress(0.97f)
 
         val currentUser = FirebaseAuth.getInstance().currentUser
         view.findViewById<TextView>(R.id.tvProfileName).text =
@@ -86,25 +102,37 @@ class SettingsFragment : Fragment() {
             }
         }
 
-        view.findViewById<View>(R.id.btnSaveGithubHandle).setOnClickListener {
-            saveGithubHandle()
+        btnSaveHandle.setOnClickListener { saveGithubHandle() }
+        etOwnGithubHandle.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                saveGithubHandle()
+                true
+            } else {
+                false
+            }
         }
-
-        etGithubPat = view.findViewById(R.id.etGithubPat)
-        tvPatStatus = view.findViewById(R.id.tvPatStatus)
-        btnClearGithubPat = view.findViewById(R.id.btnClearGithubPat)
 
         refreshPatUiState()
 
-        view.findViewById<View>(R.id.btnSaveGithubPat).setOnClickListener {
-            saveGithubPat()
+        btnSavePat.setOnClickListener { saveGithubPat() }
+        etGithubPat.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                saveGithubPat()
+                true
+            } else {
+                false
+            }
         }
 
         btnClearGithubPat.setOnClickListener {
             GitTrackRepository.clearGithubToken(requireContext())
             etGithubPat.text.clear()
             refreshPatUiState()
-            Toast.makeText(requireContext(), "GitHub token removed", Toast.LENGTH_SHORT).show()
+            GitTrackSnackbar.show(
+                activity = requireActivity(),
+                message = "GitHub token removed",
+                type = GitTrackSnackbar.Type.INFO
+            )
         }
 
         setupFcmToggle(
@@ -131,15 +159,23 @@ class SettingsFragment : Fragment() {
                 GitTrackRepository.saveConnectedGithubHandle(requireContext(), "")
                 if (!isAdded) return@launch
                 updateGithubStatusText("")
-                hideKeyboard()
-                Toast.makeText(requireContext(), "GitHub handle disconnected", Toast.LENGTH_SHORT).show()
+                hideKeyboard(etOwnGithubHandle)
+                GitTrackSnackbar.show(
+                    activity = requireActivity(),
+                    message = "GitHub handle disconnected",
+                    type = GitTrackSnackbar.Type.INFO
+                )
             }
             return
         }
 
         val validGithubHandle = Regex("^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$")
         if (!validGithubHandle.matches(cleaned)) {
-            Toast.makeText(requireContext(), "Invalid GitHub username format", Toast.LENGTH_SHORT).show()
+            GitTrackSnackbar.show(
+                activity = requireActivity(),
+                message = "Invalid GitHub username format",
+                type = GitTrackSnackbar.Type.ERROR
+            )
             return
         }
 
@@ -153,7 +189,11 @@ class SettingsFragment : Fragment() {
             if (stats == null) {
                 tvGithubConnectionStatus.text = "Could not find @$cleaned on GitHub"
                 tvGithubConnectionStatus.setTextColor(Color.parseColor("#F87171"))
-                Toast.makeText(requireContext(), "GitHub user @$cleaned not found", Toast.LENGTH_SHORT).show()
+                GitTrackSnackbar.show(
+                    activity = requireActivity(),
+                    message = "GitHub user @$cleaned not found",
+                    type = GitTrackSnackbar.Type.ERROR
+                )
                 return@launch
             }
 
@@ -165,8 +205,12 @@ class SettingsFragment : Fragment() {
                 placeholder(R.drawable.avatar_1)
                 error(R.drawable.avatar_1)
             }
-            hideKeyboard()
-            Toast.makeText(requireContext(), "Connected @${stats.username}", Toast.LENGTH_SHORT).show()
+            hideKeyboard(etOwnGithubHandle)
+            GitTrackSnackbar.show(
+                activity = requireActivity(),
+                message = "Connected @${stats.username}",
+                type = GitTrackSnackbar.Type.SUCCESS
+            )
         }
     }
 
@@ -213,7 +257,11 @@ class SettingsFragment : Fragment() {
             }
 
             val state = if (isChecked) "enabled" else "paused"
-            Toast.makeText(requireContext(), "$label $state", Toast.LENGTH_SHORT).show()
+            GitTrackSnackbar.show(
+                activity = requireActivity(),
+                message = "$label $state",
+                type = if (isChecked) GitTrackSnackbar.Type.SUCCESS else GitTrackSnackbar.Type.INFO
+            )
         }
     }
 
@@ -221,7 +269,12 @@ class SettingsFragment : Fragment() {
         btnSignOut.isEnabled = false
         tvSignOutLabel.text = "Signing out..."
 
-        GitTrackRepository.clearLocalSession(requireContext())
+        requireContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_GITHUB_HANDLE)
+            .apply()
+        GitTrackRepository.clearCache()
+        GitTrackRepository.clearGithubToken(requireContext())
         FirebaseAuth.getInstance().signOut()
 
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -231,7 +284,11 @@ class SettingsFragment : Fragment() {
 
         GoogleSignIn.getClient(requireActivity(), gso).signOut().addOnCompleteListener {
             if (!isAdded) return@addOnCompleteListener
-            Toast.makeText(requireContext(), "Signed out successfully", Toast.LENGTH_SHORT).show()
+            GitTrackSnackbar.show(
+                activity = requireActivity(),
+                message = "Signed out successfully",
+                type = GitTrackSnackbar.Type.INFO
+            )
             val navController = findNavController()
             if (navController.currentDestination?.id == R.id.settingsFragment) {
                 navController.navigate(R.id.action_settingsFragment_to_authFragment)
@@ -239,19 +296,19 @@ class SettingsFragment : Fragment() {
         }
     }
 
-    private fun hideKeyboard() {
+    private fun hideKeyboard(target: View) {
         val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.hideSoftInputFromWindow(etOwnGithubHandle.windowToken, 0)
+        imm.hideSoftInputFromWindow(target.windowToken, 0)
     }
-
-    private lateinit var etGithubPat: EditText
-    private lateinit var tvPatStatus: TextView
-    private lateinit var btnClearGithubPat: TextView
 
     private fun saveGithubPat() {
         val token = etGithubPat.text.toString().trim()
         if (token.isEmpty()) {
-            Toast.makeText(requireContext(), "Paste a GitHub Personal Access Token first", Toast.LENGTH_SHORT).show()
+            GitTrackSnackbar.show(
+                activity = requireActivity(),
+                message = "Paste a GitHub Personal Access Token first",
+                type = GitTrackSnackbar.Type.INFO
+            )
             return
         }
 
@@ -268,8 +325,12 @@ class SettingsFragment : Fragment() {
                 tvPatStatus.text = message
                 tvPatStatus.setTextColor(Color.parseColor("#39FF88"))
                 btnClearGithubPat.visibility = View.VISIBLE
-                hideKeyboard()
-                Toast.makeText(requireContext(), "5,000 req/hr API limit unlocked", Toast.LENGTH_SHORT).show()
+                hideKeyboard(etGithubPat)
+                GitTrackSnackbar.show(
+                    activity = requireActivity(),
+                    message = "5,000 req/hr API limit unlocked",
+                    type = GitTrackSnackbar.Type.SUCCESS
+                )
             } else {
                 tvPatStatus.text = message
                 tvPatStatus.setTextColor(Color.parseColor("#F87171"))

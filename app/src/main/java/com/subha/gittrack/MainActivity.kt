@@ -8,13 +8,15 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
-import android.view.HapticFeedbackConstants
 import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.IdRes
 import androidx.appcompat.app.AppCompatActivity
@@ -23,6 +25,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.updateLayoutParams
 import androidx.navigation.NavController
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
@@ -39,16 +42,33 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
         if (isGranted) {
-            Toast.makeText(this, "Notification permission granted!", Toast.LENGTH_SHORT).show()
+            GitTrackSnackbar.show(
+                activity = this,
+                message = "Notification alerts enabled",
+                type = GitTrackSnackbar.Type.SUCCESS
+            )
             getDeviceToken()
         } else {
-            Toast.makeText(this, "Permission denied. Alerts won't show.", Toast.LENGTH_LONG).show()
+            GitTrackSnackbar.show(
+                activity = this,
+                message = "Notifications paused — enable in App Info anytime",
+                type = GitTrackSnackbar.Type.ERROR
+            )
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+
         setContentView(R.layout.activity_main)
         setupSystemBars()
         GitTrackRepository.loadSavedToken(applicationContext)
@@ -127,7 +147,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Toggle dock visibility & active states automatically on navigation
         navController.addOnDestinationChangedListener { _, destination, _ ->
             val showNav = destination.id != R.id.authFragment
             val visibility = if (showNav) View.VISIBLE else View.GONE
@@ -144,11 +163,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Tab click listeners
         findViewById<View>(R.id.navDashboard).setOnClickListener {
             if (navController.currentDestination?.id == R.id.homeFragment) {
                 navHostFragment.childFragmentManager.primaryNavigationFragment
-                    ?.view?.findViewById<ScrollView>(R.id.homeScrollView)
+                    ?.view?.findViewById<ScrollView>(R.id.scrollHome)
                     ?.smoothScrollTo(0, 0)
             } else {
                 navigateToTab(R.id.homeFragment)
@@ -259,22 +277,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun setupSystemBars() {
-        val darkBg = Color.parseColor("#0B0D12")
-        window.statusBarColor = darkBg
-        window.navigationBarColor = darkBg
-
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.isAppearanceLightStatusBars = false
         controller.isAppearanceLightNavigationBars = false
 
-        // Keeps headers & floating dock clear of system bars on Android 14/15+
-        val rootView = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
+        // Lift ONLY the floating dock above the system gesture bar so content scrolls edge-to-edge
+        val bottomDock = findViewById<View>(R.id.bottomNavContainer)
+        val baseDockMarginBottom =
+            (bottomDock.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+
+        ViewCompat.setOnApplyWindowInsetsListener(bottomDock) { v, windowInsets ->
+            val navBarBottom = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            v.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                bottomMargin = baseDockMarginBottom + navBarBottom
+            }
+            windowInsets
         }
+        ViewCompat.requestApplyInsets(bottomDock)
     }
 }

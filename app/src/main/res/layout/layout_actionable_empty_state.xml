@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="22dp">
+
+    <FrameLayout
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/bg_glass_card_toplit">
+
+        <ImageView
+            android:id="@+id/ivEmptyIcon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_github_logo"
+            app:tint="#9CA3AF" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tvEmptyTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:fontFamily="@font/space_grotesk"
+        android:textColor="#F3F4F6"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvEmptyMessage"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="@font/jetbrains_mono"
+        android:gravity="center"
+        android:lineSpacingExtra="2dp"
+        android:textColor="#9CA3AF"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/btnEmptyAction"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_pill_neon_cta"
+        android:clickable="true"
+        android:focusable="true"
+        android:fontFamily="@font/space_grotesk"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="9dp"
+        android:textColor="#0B0D12"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+</LinearLayout>

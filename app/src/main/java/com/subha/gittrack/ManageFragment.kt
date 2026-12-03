@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.google.android.material.card.MaterialCardView
 import com.subha.gittrack.UiMotion.applySpringPress
+import com.subha.gittrack.UiMotion.applyTopStatusBarInset
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -50,6 +51,7 @@ class ManageFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        view.findViewById<View>(R.id.manageHeader)?.applyTopStatusBarInset()
 
         etGithubUsername = view.findViewById(R.id.etGithubUsername)
         btnAddDeveloper = view.findViewById(R.id.btnAddDeveloper)
@@ -123,7 +125,6 @@ class ManageFragment : Fragment() {
         adapter.notifyItemRemoved(removedIndex)
         updateHeaderCounts()
 
-        // Capture Activity scope so Firestore deletion still commits if user switches tabs
         val hostActivity = requireActivity()
         hostActivity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
@@ -260,7 +261,6 @@ class ManageFragment : Fragment() {
                 return@launch
             }
 
-            // Cancel any pending deletion if user immediately re-adds the same handle
             pendingRemovalKeys.remove(stats.username.lowercase(Locale.US))
             GitTrackRepository.addTrackedDeveloperToFirestore(stats.username)
 
