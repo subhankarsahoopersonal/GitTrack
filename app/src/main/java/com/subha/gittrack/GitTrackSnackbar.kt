@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import com.google.android.material.snackbar.BaseTransientBottomBar
 import com.google.android.material.snackbar.Snackbar
 
 object GitTrackSnackbar {
@@ -24,12 +25,12 @@ object GitTrackSnackbar {
         type: Type = Type.INFO,
         actionLabel: String? = null,
         duration: Int = if (actionLabel != null) Snackbar.LENGTH_LONG else Snackbar.LENGTH_SHORT,
+        onDismissedWithoutAction: (() -> Unit)? = null,
         onAction: (() -> Unit)? = null
     ) {
         val rootView = activity.findViewById<View>(android.R.id.content) ?: return
         val snackbar = Snackbar.make(rootView, "", duration)
 
-        // Anchor directly above the floating dark-glass dock whenever visible
         val dock = activity.findViewById<View>(R.id.bottomNavContainer)
         if (dock != null && dock.visibility == View.VISIBLE) {
             snackbar.anchorView = dock
@@ -54,25 +55,36 @@ object GitTrackSnackbar {
             .inflate(R.layout.layout_gittrack_snackbar, container, false)
 
         val accentColor = Color.parseColor(type.accentHex)
-        val dotView = customView.findViewById<View>(R.id.viewSnackDot)
-        dotView.background = GradientDrawable().apply {
+        customView.findViewById<View>(R.id.viewSnackDot).background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(accentColor)
         }
 
         customView.findViewById<TextView>(R.id.tvSnackMessage).text = message
 
+        var actionClicked = false
         val btnAction = customView.findViewById<TextView>(R.id.btnSnackAction)
         if (!actionLabel.isNullOrBlank() && onAction != null) {
             btnAction.visibility = View.VISIBLE
             btnAction.text = actionLabel.uppercase()
             btnAction.setTextColor(accentColor)
             btnAction.setOnClickListener {
+                actionClicked = true
                 snackbar.dismiss()
                 onAction()
             }
         } else {
             btnAction.visibility = View.GONE
+        }
+
+        if (onDismissedWithoutAction != null) {
+            snackbar.addCallback(object : BaseTransientBottomBar.BaseCallback<Snackbar>() {
+                override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                    if (!actionClicked) {
+                        onDismissedWithoutAction()
+                    }
+                }
+            })
         }
 
         container.addView(customView)

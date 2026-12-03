@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -12,16 +13,18 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.google.android.material.card.MaterialCardView
+import com.subha.gittrack.UiMotion.applySpringPress
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class ManageFragment : Fragment() {
 
@@ -34,6 +37,8 @@ class ManageFragment : Fragment() {
     private lateinit var adapter: TrackedDeveloperAdapter
 
     private val trackedDevelopers = mutableListOf<TrackedDeveloper>()
+    private val pendingRemovalKeys = mutableSetOf<String>()
+    private var loadJob: Job? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -53,6 +58,8 @@ class ManageFragment : Fragment() {
         rvTrackedDevelopers = view.findViewById(R.id.rvTrackedDevelopers)
         layoutEmptyState = view.findViewById(R.id.layoutEmptyState)
 
+        btnAddDeveloper.applySpringPress(0.94f)
+
         adapter = TrackedDeveloperAdapter(
             items = trackedDevelopers,
             onToggleMute = { dev, position ->
@@ -62,17 +69,19 @@ class ManageFragment : Fragment() {
                 viewLifecycleOwner.lifecycleScope.launch {
                     GitTrackRepository.updateDeveloperMuteInFirestore(dev.username, dev.isMuted)
                 }
-                val status = if (dev.isMuted) "Muted alerts for @${dev.username}" else "Alerts enabled for @${dev.username}"
-                Toast.makeText(requireContext(), status, Toast.LENGTH_SHORT).show()
-            },
-            onRemove = { dev, position ->
-                trackedDevelopers.removeAt(position)
-                adapter.notifyItemRemoved(position)
-                updateHeaderCounts()
-                viewLifecycleOwner.lifecycleScope.launch {
-                    GitTrackRepository.removeTrackedDeveloperFromFirestore(dev.username)
+                val status = if (dev.isMuted) {
+                    "Muted alerts for @${dev.username}"
+                } else {
+                    "Alerts enabled for @${dev.username}"
                 }
-                Toast.makeText(requireContext(), "Removed @${dev.username}", Toast.LENGTH_SHORT).show()
+                GitTrackSnackbar.show(
+                    activity = requireActivity(),
+                    message = status,
+                    type = if (dev.isMuted) GitTrackSnackbar.Type.INFO else GitTrackSnackbar.Type.SUCCESS
+                )
+            },
+            onRemove = { dev, _ ->
+                handleOptimisticRemove(dev)
             }
         )
 
@@ -90,14 +99,92 @@ class ManageFragment : Fragment() {
             }
         }
 
+        if (!bindCachedDevelopers()) {
+            tvTrackedSubtitle.text = "Syncing tracked network..."
+        }
         loadTrackedDevelopers()
     }
 
-    private fun loadTrackedDevelopers() {
-        tvTrackedSubtitle.text = "Syncing tracked network..."
+    override fun onDestroyView() {
+        loadJob?.cancel()
+        super.onDestroyView()
+    }
 
-        viewLifecycleOwner.lifecycleScope.launch {
+    private fun handleOptimisticRemove(dev: TrackedDeveloper) {
+        val removedIndex = trackedDevelopers.indexOfFirst {
+            it.username.equals(dev.username, ignoreCase = true)
+        }
+        if (removedIndex == -1) return
+
+        val removedDev = trackedDevelopers.removeAt(removedIndex)
+        val key = removedDev.username.lowercase(Locale.US)
+        pendingRemovalKeys.add(key)
+
+        adapter.notifyItemRemoved(removedIndex)
+        updateHeaderCounts()
+
+        // Capture Activity scope so Firestore deletion still commits if user switches tabs
+        val hostActivity = requireActivity()
+        hostActivity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+
+        GitTrackSnackbar.show(
+            activity = hostActivity,
+            message = "Removed @${removedDev.username}",
+            type = GitTrackSnackbar.Type.INFO,
+            actionLabel = "Undo",
+            onDismissedWithoutAction = {
+                if (pendingRemovalKeys.remove(key)) {
+                    hostActivity.lifecycleScope.launch {
+                        GitTrackRepository.removeTrackedDeveloperFromFirestore(removedDev.username)
+                    }
+                }
+            },
+            onAction = {
+                pendingRemovalKeys.remove(key)
+                if (isAdded && view != null) {
+                    val alreadyPresent = trackedDevelopers.any {
+                        it.username.equals(removedDev.username, ignoreCase = true)
+                    }
+                    if (!alreadyPresent) {
+                        val insertAt = removedIndex.coerceIn(0, trackedDevelopers.size)
+                        trackedDevelopers.add(insertAt, removedDev)
+                        adapter.notifyItemInserted(insertAt)
+                        updateHeaderCounts()
+                    }
+                }
+            }
+        )
+    }
+
+    private fun bindCachedDevelopers(): Boolean {
+        val cachedList = GitTrackRepository.getCachedTrackedDevelopers(requireContext())
+            .filterNot { pendingRemovalKeys.contains(it.first.lowercase(Locale.US)) }
+
+        if (cachedList.isEmpty()) return false
+
+        val hydrated = cachedList.map { (username, isMuted) ->
+            val stats = GitTrackRepository.getCachedUserStats(username)
+            TrackedDeveloper(
+                username = stats?.username ?: username,
+                streakDays = stats?.currentStreak ?: 0,
+                latestRepo = stats?.latestRepo ?: "GitHub profile",
+                avatarUrl = stats?.avatarUrl ?: "https://github.com/$username.png",
+                isMuted = isMuted
+            )
+        }
+
+        trackedDevelopers.clear()
+        trackedDevelopers.addAll(hydrated)
+        adapter.notifyDataSetChanged()
+        updateHeaderCounts()
+        return true
+    }
+
+    private fun loadTrackedDevelopers() {
+        loadJob?.cancel()
+        loadJob = viewLifecycleOwner.lifecycleScope.launch {
             val savedList = GitTrackRepository.getTrackedDevelopersFromFirestore()
+                .filterNot { pendingRemovalKeys.contains(it.first.lowercase(Locale.US)) }
             if (!isAdded) return@launch
 
             val hydrated = savedList.map { (username, isMuted) ->
@@ -114,8 +201,11 @@ class ManageFragment : Fragment() {
             }.awaitAll()
 
             if (!isAdded) return@launch
+            val finalFiltered = hydrated.filterNot {
+                pendingRemovalKeys.contains(it.username.lowercase(Locale.US))
+            }
             trackedDevelopers.clear()
-            trackedDevelopers.addAll(hydrated)
+            trackedDevelopers.addAll(finalFiltered)
             adapter.notifyDataSetChanged()
             updateHeaderCounts()
         }
@@ -125,18 +215,30 @@ class ManageFragment : Fragment() {
         val rawInput = etGithubUsername.text.toString().trim().removePrefix("@")
 
         if (rawInput.isEmpty()) {
-            Toast.makeText(requireContext(), "Enter a GitHub username", Toast.LENGTH_SHORT).show()
+            GitTrackSnackbar.show(
+                activity = requireActivity(),
+                message = "Enter a GitHub username",
+                type = GitTrackSnackbar.Type.INFO
+            )
             return
         }
 
         val validGithubHandle = Regex("^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$")
         if (!validGithubHandle.matches(rawInput)) {
-            Toast.makeText(requireContext(), "Invalid GitHub username format", Toast.LENGTH_SHORT).show()
+            GitTrackSnackbar.show(
+                activity = requireActivity(),
+                message = "Invalid GitHub username format",
+                type = GitTrackSnackbar.Type.ERROR
+            )
             return
         }
 
         if (trackedDevelopers.any { it.username.equals(rawInput, ignoreCase = true) }) {
-            Toast.makeText(requireContext(), "@$rawInput is already tracked", Toast.LENGTH_SHORT).show()
+            GitTrackSnackbar.show(
+                activity = requireActivity(),
+                message = "@$rawInput is already tracked",
+                type = GitTrackSnackbar.Type.INFO
+            )
             return
         }
 
@@ -150,10 +252,16 @@ class ManageFragment : Fragment() {
 
             if (stats == null) {
                 updateHeaderCounts()
-                Toast.makeText(requireContext(), "GitHub user @$rawInput not found", Toast.LENGTH_SHORT).show()
+                GitTrackSnackbar.show(
+                    activity = requireActivity(),
+                    message = "GitHub user @$rawInput not found",
+                    type = GitTrackSnackbar.Type.ERROR
+                )
                 return@launch
             }
 
+            // Cancel any pending deletion if user immediately re-adds the same handle
+            pendingRemovalKeys.remove(stats.username.lowercase(Locale.US))
             GitTrackRepository.addTrackedDeveloperToFirestore(stats.username)
 
             val newDev = TrackedDeveloper(
@@ -170,7 +278,12 @@ class ManageFragment : Fragment() {
             etGithubUsername.text.clear()
             hideKeyboard()
             updateHeaderCounts()
-            Toast.makeText(requireContext(), "Now tracking @${stats.username}", Toast.LENGTH_SHORT).show()
+
+            GitTrackSnackbar.show(
+                activity = requireActivity(),
+                message = "Now tracking @${stats.username}",
+                type = GitTrackSnackbar.Type.SUCCESS
+            )
         }
     }
 
@@ -207,6 +320,12 @@ class ManageFragment : Fragment() {
             val btnToggleMute: MaterialCardView = view.findViewById(R.id.btnToggleMute)
             val ivMuteIcon: ImageView = view.findViewById(R.id.ivMuteIcon)
             val btnRemoveDev: MaterialCardView = view.findViewById(R.id.btnRemoveDev)
+
+            init {
+                cardDevRoot.applySpringPress(0.98f)
+                btnToggleMute.applySpringPress(0.90f)
+                btnRemoveDev.applySpringPress(0.90f)
+            }
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): DevViewHolder {

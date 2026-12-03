@@ -61,10 +61,12 @@
                             app:tint="#39FF88" />
                     </com.google.android.material.card.MaterialCardView>
 
+                    <!-- App Title + Live Sync Status Pill -->
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
+                        android:layout_marginEnd="12dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -77,14 +79,39 @@
                             android:textSize="22sp"
                             android:textStyle="bold" />
 
-                        <TextView
+                        <!-- Live Sync Status Pill -->
+                        <LinearLayout
+                            android:id="@+id/layoutSyncStatus"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:text="v2.4.1 • online"
-                            android:textColor="#9CA3AF"
-                            android:textSize="11sp" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:id="@+id/viewSyncDot"
+                                android:layout_width="7dp"
+                                android:layout_height="7dp" />
+
+                            <ProgressBar
+                                android:id="@+id/pbSyncSpinner"
+                                style="?android:attr/progressBarStyleSmall"
+                                android:layout_width="11dp"
+                                android:layout_height="11dp"
+                                android:indeterminate="true"
+                                android:indeterminateTint="#39FF88"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/tvSyncStatus"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:text="Syncing..."
+                                android:textColor="#9CA3AF"
+                                android:textSize="11sp" />
+                        </LinearLayout>
                     </LinearLayout>
 
                     <!-- Notification Bell -->

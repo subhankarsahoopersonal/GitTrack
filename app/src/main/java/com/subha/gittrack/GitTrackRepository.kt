@@ -209,6 +209,22 @@ object GitTrackRepository {
         }.sortedByDescending { it.timestampMillis }.take(10)
     }
 
+    fun getCachedStatsTimestamp(username: String): Long? {
+        val key = username.trim().lowercase(Locale.US)
+        if (key.isEmpty()) return null
+        return getOrLoadStatsEntry(key)?.timestamp?.takeIf { it > 0L }
+    }
+
+    fun formatSyncAge(timestampMillis: Long): String {
+        val diffSec = ((System.currentTimeMillis() - timestampMillis) / 1000L).coerceAtLeast(0L)
+        return when {
+            diffSec < 60L -> "just now"
+            diffSec < 3600L -> "${diffSec / 60L}m ago"
+            diffSec < 86400L -> "${diffSec / 3600L}h ago"
+            else -> "${diffSec / 86400L}d ago"
+        }
+    }
+
     // -------------------------------------------------------------------------
     // FIRESTORE: USER PROFILE & CONNECTED GITHUB HANDLE
     // -------------------------------------------------------------------------

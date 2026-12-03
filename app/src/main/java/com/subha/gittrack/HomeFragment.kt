@@ -1,6 +1,9 @@
 package com.subha.gittrack
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -9,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.annotation.IdRes
 import androidx.core.content.res.ResourcesCompat
@@ -18,16 +22,24 @@ import androidx.navigation.fragment.findNavController
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import coil.load
 import com.google.android.material.card.MaterialCardView
+import com.subha.gittrack.SkeletonShimmer.hideSkeleton
+import com.subha.gittrack.SkeletonShimmer.showSkeleton
 import com.subha.gittrack.UiMotion.animateCountTo
 import com.subha.gittrack.UiMotion.applySpringPress
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class HomeFragment : Fragment() {
 
     private lateinit var swipeRefreshHome: SwipeRefreshLayout
     private lateinit var ivHeaderAvatar: ImageView
+    private lateinit var viewSyncDot: View
+    private lateinit var pbSyncSpinner: ProgressBar
+    private lateinit var tvSyncStatus: TextView
+
     private lateinit var tvStreakDays: TextView
     private lateinit var tvStreakGrowthText: TextView
     private lateinit var tvBestStreak: TextView
@@ -38,7 +50,15 @@ class HomeFragment : Fragment() {
     private lateinit var clusterAvatars: List<ImageView>
     private lateinit var layoutFriendsFeedContainer: LinearLayout
 
+    private var networkMonitor: NetworkStatusMonitor? = null
+    private var dotPulseAnimator: ObjectAnimator? = null
+    private var statusTickerJob: Job? = null
     private var loadJob: Job? = null
+
+    private var isOnline = true
+    private var isSyncing = false
+    private var lastSyncedMillis: Long? = null
+
     private var hasLoadedOnce = false
     private var lastBoundStats: GitHubUserStats? = null
     private var lastBoundFeed: List<FriendFeedEvent>? = null
@@ -59,6 +79,10 @@ class HomeFragment : Fragment() {
 
         swipeRefreshHome = view.findViewById(R.id.swipeRefreshHome)
         ivHeaderAvatar = view.findViewById(R.id.ivHeaderAvatar)
+        viewSyncDot = view.findViewById(R.id.viewSyncDot)
+        pbSyncSpinner = view.findViewById(R.id.pbSyncSpinner)
+        tvSyncStatus = view.findViewById(R.id.tvSyncStatus)
+
         tvStreakDays = view.findViewById(R.id.tvStreakDays)
         tvStreakGrowthText = view.findViewById(R.id.tvStreakGrowthText)
         tvBestStreak = view.findViewById(R.id.tvBestStreak)
@@ -109,25 +133,142 @@ class HomeFragment : Fragment() {
         if (!bindCachedDashboard()) {
             showInitialLoadingState()
         }
+
+        startTelemetryMonitor()
         loadDashboardData(forceRefresh = false)
     }
 
     override fun onDestroyView() {
         loadJob?.cancel()
+        statusTickerJob?.cancel()
+        networkMonitor?.stop()
+        networkMonitor = null
+        dotPulseAnimator?.cancel()
+        dotPulseAnimator = null
+        clearStatSkeletons()
+        SkeletonShimmer.stopAllInside(layoutWeekStrip)
+        SkeletonShimmer.stopAllInside(layoutFriendsFeedContainer)
         lastBoundStats = null
         lastBoundFeed = null
         lastBoundNoFriends = null
         super.onDestroyView()
     }
 
+    private fun startTelemetryMonitor() {
+        val monitor = NetworkStatusMonitor(requireContext())
+        networkMonitor = monitor
+        var wasOffline = false
+
+        monitor.start { online ->
+            if (!isAdded || view == null) return@start
+            isOnline = online
+            renderSyncStatusPill()
+
+            // Auto-refresh quietly when connectivity returns
+            if (online && wasOffline) {
+                val handle = GitTrackRepository.getCachedHandle(requireContext())
+                if (!hasLoadedOnce || (handle.isNotBlank() && !GitTrackRepository.isUserStatsFresh(handle))) {
+                    loadDashboardData(forceRefresh = false)
+                }
+            }
+            wasOffline = !online
+        }
+
+        // Refresh relative cache age ("Synced 4m ago") once per minute
+        statusTickerJob?.cancel()
+        statusTickerJob = viewLifecycleOwner.lifecycleScope.launch {
+            while (isActive) {
+                delay(60_000L)
+                if (isAdded && view != null) {
+                    renderSyncStatusPill()
+                }
+            }
+        }
+    }
+
+    private fun renderSyncStatusPill() {
+        val cachedTs = lastSyncedMillis
+            ?: GitTrackRepository.getCachedHandle(requireContext())
+                .takeIf { it.isNotBlank() }
+                ?.let { GitTrackRepository.getCachedStatsTimestamp(it) }
+
+        when {
+            isSyncing -> {
+                stopDotPulse()
+                viewSyncDot.visibility = View.GONE
+                pbSyncSpinner.visibility = View.VISIBLE
+                tvSyncStatus.text = "Syncing..."
+                tvSyncStatus.setTextColor(Color.parseColor("#39FF88"))
+            }
+            !isOnline -> {
+                stopDotPulse()
+                pbSyncSpinner.visibility = View.GONE
+                viewSyncDot.visibility = View.VISIBLE
+                setDotColor("#FBBF24")
+                tvSyncStatus.text = if (cachedTs != null) {
+                    "Offline • cached ${GitTrackRepository.formatSyncAge(cachedTs)}"
+                } else {
+                    "Offline • no cache"
+                }
+                tvSyncStatus.setTextColor(Color.parseColor("#FBBF24"))
+            }
+            else -> {
+                pbSyncSpinner.visibility = View.GONE
+                viewSyncDot.visibility = View.VISIBLE
+                setDotColor("#39FF88")
+                startDotPulse()
+                tvSyncStatus.text = if (cachedTs != null) {
+                    "Synced ${GitTrackRepository.formatSyncAge(cachedTs)}"
+                } else {
+                    "Online"
+                }
+                tvSyncStatus.setTextColor(Color.parseColor("#9CA3AF"))
+            }
+        }
+    }
+
+    private fun setDotColor(hex: String) {
+        viewSyncDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor(hex))
+        }
+    }
+
+    private fun startDotPulse() {
+        if (dotPulseAnimator?.isRunning == true) return
+        dotPulseAnimator?.cancel()
+        dotPulseAnimator = ObjectAnimator.ofFloat(viewSyncDot, View.ALPHA, 1f, 0.3f).apply {
+            duration = 900L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            start()
+        }
+    }
+
+    private fun stopDotPulse() {
+        dotPulseAnimator?.cancel()
+        dotPulseAnimator = null
+        viewSyncDot.alpha = 1f
+    }
+
     private fun showInitialLoadingState() {
-        tvStreakDays.text = "--"
-        tvBestStreak.text = "Best: --"
-        tvStreakGrowthText.text = "Syncing GitHub stats..."
-        tvStatCommits.text = "--"
-        tvStatPrs.text = "--"
-        tvStatStars.text = "--"
-        showFeedMessage("Syncing friend activity...")
+        tvStreakDays.showSkeleton(widthDp = 44, heightDp = 36, radiusDp = 8)
+        tvBestStreak.showSkeleton(widthDp = 64, heightDp = 14, radiusDp = 5)
+        tvStreakGrowthText.showSkeleton(widthDp = 136, heightDp = 14, radiusDp = 5)
+        tvStatCommits.showSkeleton(widthDp = 52, heightDp = 24, radiusDp = 6)
+        tvStatPrs.showSkeleton(widthDp = 34, heightDp = 24, radiusDp = 6)
+        tvStatStars.showSkeleton(widthDp = 34, heightDp = 24, radiusDp = 6)
+        SkeletonShimmer.renderWeekStripSkeleton(layoutWeekStrip)
+        SkeletonShimmer.renderFeedSkeleton(layoutFriendsFeedContainer, rowCount = 3)
+    }
+
+    private fun clearStatSkeletons() {
+        tvStreakDays.hideSkeleton()
+        tvBestStreak.hideSkeleton()
+        tvStreakGrowthText.hideSkeleton()
+        tvStatCommits.hideSkeleton()
+        tvStatPrs.hideSkeleton()
+        tvStatStars.hideSkeleton()
     }
 
     private fun bindCachedDashboard(): Boolean {
@@ -136,6 +277,9 @@ class HomeFragment : Fragment() {
         val cachedStats = if (handle.isNotBlank()) GitTrackRepository.getCachedUserStats(handle) else null
         val cachedFeed = GitTrackRepository.getCachedFriendsFeed(trackedUsernames)
 
+        if (handle.isNotBlank()) {
+            lastSyncedMillis = GitTrackRepository.getCachedStatsTimestamp(handle)
+        }
         if (trackedUsernames.isNotEmpty()) {
             bindAvatarCluster(trackedUsernames)
         }
@@ -157,9 +301,12 @@ class HomeFragment : Fragment() {
         val appContext = requireContext().applicationContext
 
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            if (forceRefresh || !hasLoadedOnce) {
+            isSyncing = true
+            renderSyncStatusPill()
+            if (forceRefresh) {
                 swipeRefreshHome.isRefreshing = true
             }
+
             try {
                 val handle = GitTrackRepository.getConnectedGithubHandle(appContext)
                 val trackedPairs = GitTrackRepository.getTrackedDevelopersFromFirestore()
@@ -181,9 +328,13 @@ class HomeFragment : Fragment() {
                     when {
                         stats != null -> {
                             hasLoadedOnce = true
+                            lastSyncedMillis = GitTrackRepository.getCachedStatsTimestamp(handle)
+                                ?: System.currentTimeMillis()
                             bindUserStats(stats)
                         }
                         handle.isBlank() -> {
+                            clearStatSkeletons()
+                            SkeletonShimmer.stopAllInside(layoutWeekStrip)
                             lastBoundStats = null
                             tvStreakDays.text = "--"
                             tvBestStreak.text = "Best: --"
@@ -194,7 +345,14 @@ class HomeFragment : Fragment() {
                         }
                         else -> {
                             if (!hasLoadedOnce) {
+                                clearStatSkeletons()
+                                SkeletonShimmer.stopAllInside(layoutWeekStrip)
+                                tvStreakDays.text = "--"
+                                tvBestStreak.text = "Best: --"
                                 tvStreakGrowthText.text = "Offline or rate-limited • pull to retry"
+                                tvStatCommits.text = "--"
+                                tvStatPrs.text = "--"
+                                tvStatStars.text = "--"
                             } else if (forceRefresh) {
                                 GitTrackSnackbar.show(
                                     activity = requireActivity(),
@@ -215,7 +373,9 @@ class HomeFragment : Fragment() {
                 }
             } finally {
                 if (isAdded) {
+                    isSyncing = false
                     swipeRefreshHome.isRefreshing = false
+                    renderSyncStatusPill()
                 }
             }
         }
@@ -224,6 +384,7 @@ class HomeFragment : Fragment() {
     private fun bindUserStats(stats: GitHubUserStats) {
         if (stats == lastBoundStats) return
         lastBoundStats = stats
+        clearStatSkeletons()
 
         ivHeaderAvatar.load(stats.avatarUrl) {
             crossfade(true)
@@ -247,6 +408,7 @@ class HomeFragment : Fragment() {
     }
 
     private fun renderWeekStrip(lastSevenDays: List<ContributionDay>) {
+        SkeletonShimmer.stopAllInside(layoutWeekStrip)
         layoutWeekStrip.removeAllViews()
         val monoFont = ResourcesCompat.getFont(requireContext(), R.font.jetbrains_mono)
         val groteskFont = ResourcesCompat.getFont(requireContext(), R.font.space_grotesk)
@@ -331,6 +493,7 @@ class HomeFragment : Fragment() {
     }
 
     private fun showFeedMessage(message: String) {
+        SkeletonShimmer.stopAllInside(layoutFriendsFeedContainer)
         layoutFriendsFeedContainer.removeAllViews()
         val monoFont = ResourcesCompat.getFont(requireContext(), R.font.jetbrains_mono)
         val tv = TextView(requireContext()).apply {
@@ -347,6 +510,7 @@ class HomeFragment : Fragment() {
         lastBoundFeed = events
         lastBoundNoFriends = noFriendsTracked
 
+        SkeletonShimmer.stopAllInside(layoutFriendsFeedContainer)
         layoutFriendsFeedContainer.removeAllViews()
         val monoFont = ResourcesCompat.getFont(requireContext(), R.font.jetbrains_mono)
 
