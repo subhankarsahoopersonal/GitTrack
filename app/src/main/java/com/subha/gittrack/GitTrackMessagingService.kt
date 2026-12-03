@@ -45,7 +45,7 @@ class GitTrackMessagingService : FirebaseMessagingService() {
             ).apply {
                 description = "Evening reminders to protect your GitHub commit streak"
                 enableLights(true)
-                lightColor = Color.parseColor("#FDBA74")
+                lightColor = Color.parseColor("#39FF88")
             }
 
             manager.createNotificationChannel(friendChannel)

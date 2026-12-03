@@ -42,7 +42,7 @@ def send_push(
         if alert_type == "streak_guard"
         else "gittrack_friend_alerts"
     )
-    accent = "#FDBA74" if alert_type == "streak_guard" else "#39FF88"
+    accent = "#39FF88"
 
     msg = messaging.Message(
         token=token,

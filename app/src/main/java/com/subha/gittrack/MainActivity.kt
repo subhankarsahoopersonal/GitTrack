@@ -33,6 +33,7 @@ import com.subha.gittrack.UiMotion.applySpringPress
 class MainActivity : AppCompatActivity() {
 
     private lateinit var navController: NavController
+    private var pendingTargetTab: String? = null
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -139,6 +140,7 @@ class MainActivity : AppCompatActivity() {
                 setCenterSquircleState(destination.id == R.id.manageFragment)
                 setTabState(pillNavRanks, ivNavRanks, tvNavRanks, destination.id == R.id.ranksFragment)
                 setTabState(pillNavProfile, ivNavProfile, tvNavProfile, destination.id == R.id.settingsFragment)
+                consumePendingNotificationTab()
             }
         }
 
@@ -229,17 +231,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
-        val targetTab = intent?.getStringExtra(GitTrackMessagingService.EXTRA_TARGET_TAB) ?: return
-        intent.removeExtra(GitTrackMessagingService.EXTRA_TARGET_TAB)
+        val targetTab = intent?.getStringExtra(GitTrackMessagingService.EXTRA_TARGET_TAB)
+            ?: intent?.getStringExtra("target_tab")
+            ?: return
 
-        if (navController.currentDestination?.id == R.id.authFragment) return
+        intent?.removeExtra(GitTrackMessagingService.EXTRA_TARGET_TAB)
+        intent?.removeExtra("target_tab")
 
-        when (targetTab) {
-            "streaks" -> navigateToTab(R.id.streaksFragment)
-            "manage" -> navigateToTab(R.id.manageFragment)
-            "ranks" -> navigateToTab(R.id.ranksFragment)
-            "profile" -> navigateToTab(R.id.settingsFragment)
-            else -> navigateToTab(R.id.homeFragment)
+        pendingTargetTab = targetTab
+        consumePendingNotificationTab()
+    }
+
+    private fun consumePendingNotificationTab() {
+        val tab = pendingTargetTab ?: return
+        val currentId = navController.currentDestination?.id ?: return
+        if (currentId == R.id.authFragment) return
+
+        pendingTargetTab = null
+        window.decorView.post {
+            when (tab) {
+                "streaks" -> navigateToTab(R.id.streaksFragment)
+                "manage" -> navigateToTab(R.id.manageFragment)
+                "ranks" -> navigateToTab(R.id.ranksFragment)
+                "profile" -> navigateToTab(R.id.settingsFragment)
+                else -> navigateToTab(R.id.homeFragment)
+            }
         }
     }
 
