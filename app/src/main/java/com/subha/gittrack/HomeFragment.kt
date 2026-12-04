@@ -26,12 +26,12 @@ import com.subha.gittrack.SkeletonShimmer.hideSkeleton
 import com.subha.gittrack.SkeletonShimmer.showSkeleton
 import com.subha.gittrack.UiMotion.animateCountTo
 import com.subha.gittrack.UiMotion.applySpringPress
+import com.subha.gittrack.UiMotion.applyTopStatusBarInset
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import com.subha.gittrack.UiMotion.applyTopStatusBarInset
 
 class HomeFragment : Fragment() {
 
@@ -77,7 +77,7 @@ class HomeFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        view.findViewById<View>(R.id.scrollHome).applyTopStatusBarInset()
+        view.findViewById<View>(R.id.scrollHome)?.applyTopStatusBarInset()
 
         swipeRefreshHome = view.findViewById(R.id.swipeRefreshHome)
         ivHeaderAvatar = view.findViewById(R.id.ivHeaderAvatar)
@@ -111,17 +111,17 @@ class HomeFragment : Fragment() {
                 events = latestFeedEvents,
                 noFriendsTracked = hasNoTrackedFriends,
                 onOpenSettings = {
-                    navigateSafely(R.id.action_homeFragment_to_settingsFragment)
+                    openMainTab(R.id.settingsFragment)
                 }
             )
         }
 
         view.findViewById<View>(R.id.btnHeaderProfile).setOnClickListener {
-            navigateSafely(R.id.action_homeFragment_to_settingsFragment)
+            openMainTab(R.id.settingsFragment)
         }
 
         view.findViewById<View>(R.id.tvSeeAllFriends).setOnClickListener {
-            navigateSafely(R.id.action_homeFragment_to_manageFragment)
+            openMainTab(R.id.manageFragment)
         }
 
         view.findViewById<View>(R.id.cardStreakIcon).setOnClickListener {
@@ -166,7 +166,6 @@ class HomeFragment : Fragment() {
             isOnline = online
             renderSyncStatusPill()
 
-            // Auto-refresh quietly when connectivity returns
             if (online && wasOffline) {
                 val handle = GitTrackRepository.getCachedHandle(requireContext())
                 if (!hasLoadedOnce || (handle.isNotBlank() && !GitTrackRepository.isUserStatsFresh(handle))) {
@@ -176,7 +175,6 @@ class HomeFragment : Fragment() {
             wasOffline = !online
         }
 
-        // Refresh relative cache age ("Synced 4m ago") once per minute
         statusTickerJob?.cancel()
         statusTickerJob = viewLifecycleOwner.lifecycleScope.launch {
             while (isActive) {
@@ -625,10 +623,15 @@ class HomeFragment : Fragment() {
         }
     }
 
-    private fun navigateSafely(@IdRes actionId: Int) {
-        val navController = findNavController()
-        if (navController.currentDestination?.id == R.id.homeFragment) {
-            navController.navigate(actionId)
+    private fun openMainTab(@IdRes destinationId: Int) {
+        val mainActivity = activity as? MainActivity
+        if (mainActivity != null) {
+            mainActivity.openTab(destinationId)
+        } else {
+            val navController = findNavController()
+            if (navController.currentDestination?.id == R.id.homeFragment) {
+                navController.navigate(destinationId)
+            }
         }
     }
 

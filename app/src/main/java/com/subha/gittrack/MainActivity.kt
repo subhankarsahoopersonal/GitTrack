@@ -14,7 +14,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,14 +25,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.updateLayoutParams
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import com.google.android.material.card.MaterialCardView
 import com.google.firebase.messaging.FirebaseMessaging
 import com.subha.gittrack.UiMotion.applySpringPress
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
@@ -195,35 +194,45 @@ class MainActivity : AppCompatActivity() {
                     ?.view?.findViewById<ScrollView>(R.id.scrollHome)
                     ?.smoothScrollTo(0, 0)
             } else {
-                navigateToTab(R.id.homeFragment)
+                openTab(R.id.homeFragment)
             }
         }
 
         findViewById<View>(R.id.navStreaks).setOnClickListener {
-            navigateToTab(R.id.streaksFragment)
+            openTab(R.id.streaksFragment)
         }
 
         fabCenterAction.setOnClickListener {
-            navigateToTab(R.id.manageFragment)
+            openTab(R.id.manageFragment)
         }
 
         findViewById<View>(R.id.navRanks).setOnClickListener {
-            navigateToTab(R.id.ranksFragment)
+            openTab(R.id.ranksFragment)
         }
 
         findViewById<View>(R.id.navProfile).setOnClickListener {
-            navigateToTab(R.id.settingsFragment)
+            openTab(R.id.settingsFragment)
         }
     }
 
-    private fun navigateToTab(@IdRes destinationId: Int) {
+    /**
+     * Single source of truth for switching between all 5 primary tabs
+     * (used by the bottom dock, in-screen shortcuts like "See all", notifications, and app shortcuts).
+     */
+    fun openTab(@IdRes destinationId: Int) {
+        if (!::navController.isInitialized) return
         if (navController.currentDestination?.id == destinationId) return
 
         window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
+        // Returning to Home simply pops cleanly back to the root HomeFragment
+        if (destinationId == R.id.homeFragment) {
+            val popped = navController.popBackStack(R.id.homeFragment, false)
+            if (popped) return
+        }
+
         val navOptions = NavOptions.Builder()
             .setLaunchSingleTop(true)
-            .setRestoreState(true)
             .setEnterAnim(R.anim.nav_tab_enter)
             .setExitAnim(R.anim.nav_tab_exit)
             .setPopEnterAnim(R.anim.nav_tab_enter)
@@ -231,7 +240,7 @@ class MainActivity : AppCompatActivity() {
             .setPopUpTo(
                 R.id.homeFragment,
                 inclusive = false,
-                saveState = true
+                saveState = false
             )
             .build()
 
@@ -294,11 +303,11 @@ class MainActivity : AppCompatActivity() {
         pendingTargetTab = null
         window.decorView.post {
             when (tab) {
-                "streaks" -> navigateToTab(R.id.streaksFragment)
-                "manage" -> navigateToTab(R.id.manageFragment)
-                "ranks" -> navigateToTab(R.id.ranksFragment)
-                "profile" -> navigateToTab(R.id.settingsFragment)
-                else -> navigateToTab(R.id.homeFragment)
+                "streaks" -> openTab(R.id.streaksFragment)
+                "manage" -> openTab(R.id.manageFragment)
+                "ranks" -> openTab(R.id.ranksFragment)
+                "profile" -> openTab(R.id.settingsFragment)
+                else -> openTab(R.id.homeFragment)
             }
         }
     }
@@ -308,7 +317,6 @@ class MainActivity : AppCompatActivity() {
         controller.isAppearanceLightStatusBars = false
         controller.isAppearanceLightNavigationBars = false
 
-        // Lift ONLY the floating dock above the system gesture bar so content scrolls edge-to-edge
         val bottomDock = findViewById<View>(R.id.bottomNavContainer)
         val baseDockMarginBottom =
             (bottomDock.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
