@@ -1,3 +1,18 @@
+# --- Crash Stack Traces (keep line numbers, hide local file paths) ---
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# --- Annotations, Generics & Reflection Metadata ---
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+
+# --- GitTrack Data Models ---
+-keep class com.subha.gittrack.ContributionDay { *; }
+-keep class com.subha.gittrack.GitHubUserStats { *; }
+-keep class com.subha.gittrack.FriendFeedEvent { *; }
+-keep class com.subha.gittrack.TrackedDeveloper { *; }
+-keep class com.subha.gittrack.ApiQuotaInfo { *; }
+-keep class com.subha.gittrack.ReleaseUpdateInfo { *; }
+
 # --- AndroidX Navigation & Fragments ---
 -keepnames class * extends androidx.fragment.app.Fragment
 -keepclassmembers class * extends androidx.fragment.app.Fragment {
@@ -5,7 +20,6 @@
 }
 
 # --- Firebase & Google Play Services ---
--keepattributes Signature, InnerClasses, EnclosingMethod
 -keepclassmembers class * {
     @androidx.annotation.Keep <fields>;
     @androidx.annotation.Keep <methods>;

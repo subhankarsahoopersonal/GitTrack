@@ -11,8 +11,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -67,12 +69,46 @@ data class TrackedDeveloper(
 object GitTrackRepository {
 
     private const val TAG = "GITTRACK_REPO"
+    private const val GITHUB_GRAPHQL_URL = "https://api.github.com/graphql"
     private const val PREFS_NAME = "gittrack_prefs"
     private const val DISK_CACHE_PREFS = "gittrack_disk_cache"
     private const val KEY_GITHUB_HANDLE = "connected_github_handle"
     private const val KEY_TRACKED_DEVS = "tracked_developers_json"
     private const val STATS_CACHE_MS = 10 * 60 * 1000L // 10 minutes
     private const val EVENTS_CACHE_MS = 5 * 60 * 1000L // 5 minutes
+
+    private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+    private val USER_STATS_GRAPHQL_QUERY = """
+        query(${'$'}login: String!) {
+          user(login: ${'$'}login) {
+            login
+            name
+            avatarUrl
+            contributionsCollection {
+              contributionCalendar {
+                totalContributions
+                weeks {
+                  contributionDays {
+                    date
+                    contributionCount
+                    contributionLevel
+                  }
+                }
+              }
+            }
+            pullRequests(states: [MERGED]) {
+              totalCount
+            }
+            repositories(first: 100, ownerAffiliations: [OWNER], orderBy: {field: PUSHED_AT, direction: DESC}) {
+              nodes {
+                name
+                stargazerCount
+              }
+            }
+          }
+        }
+    """.trimIndent()
 
     private data class CacheEntry<T>(val data: T, val timestamp: Long)
 
@@ -161,7 +197,7 @@ object GitTrackRepository {
         val remaining = core?.optInt("remaining", 0) ?: 0
 
         if (limit >= 1000) {
-            true to "● Verified • $remaining / $limit req/hr remaining"
+            true to "● Verified • $remaining / $limit req/hr • GraphQL unlocked"
         } else {
             false to "Token did not unlock authenticated rate limits"
         }
@@ -254,7 +290,6 @@ object GitTrackRepository {
                     remote
                 }
                 local.isNotBlank() -> {
-                    // Self-heal: backfill local handle up to Firestore
                     db.collection("users").document(userId)
                         .set(
                             mapOf("githubHandle" to local, "updatedAt" to System.currentTimeMillis()),
@@ -407,12 +442,13 @@ object GitTrackRepository {
     }
 
     // -------------------------------------------------------------------------
-    // GITHUB LIVE API (CONCURRENT + RAM & DISK CACHED + SERVER CACHE BYPASS)
+    // GITHUB LIVE API (GRAPHQL FAST PATH + PUBLIC REST AUTOMATIC FALLBACK)
     // -------------------------------------------------------------------------
 
     suspend fun fetchUserStats(username: String, forceRefresh: Boolean = false): GitHubUserStats? =
         withContext(Dispatchers.IO) {
-            val key = username.trim().lowercase(Locale.US)
+            val cleanedUsername = username.trim()
+            val key = cleanedUsername.lowercase(Locale.US)
             if (key.isEmpty()) return@withContext null
 
             val existingCached = getOrLoadStatsEntry(key)
@@ -422,119 +458,261 @@ object GitTrackRepository {
                 return@withContext existingCached.data
             }
 
-            try {
-                coroutineScope {
-                    val profileDeferred = async {
-                        httpGetJson(
-                            url = "https://api.github.com/users/$username",
-                            bypassCache = forceRefresh
-                        )
+            // Ensure saved PAT is loaded if available
+            val activeToken = githubPat?.takeIf { it.isNotBlank() }
+                ?: appContext?.let { getActiveGithubToken(it) }
+
+            // 1. Fast Path: Official GitHub GraphQL (1 call, includes private commits)
+            val stats = if (!activeToken.isNullOrBlank()) {
+                fetchUserStatsViaGraphQL(cleanedUsername, activeToken, forceRefresh)
+                    ?: run {
+                        Log.w(TAG, "GraphQL fetch failed for @$cleanedUsername, falling back to public REST")
+                        fetchUserStatsViaPublicRest(cleanedUsername, existingCached, forceRefresh)
                     }
-                    val reposDeferred = async {
-                        httpGetArray(
-                            url = "https://api.github.com/users/$username/repos?per_page=100&sort=pushed&type=owner",
-                            bypassCache = forceRefresh
-                        )
-                    }
-                    val prsDeferred = async {
-                        httpGetJson(
-                            url = "https://api.github.com/search/issues?q=author:$username+type:pr+is:merged&per_page=1",
-                            bypassCache = forceRefresh
-                        )
-                    }
-                    val contribDeferred = async {
-                        httpGetJson(
-                            url = "https://github-contributions-api.jogruber.de/v4/$username?y=last",
-                            bypassCache = forceRefresh
-                        )
-                    }
-
-                    val profileJson = profileDeferred.await() ?: return@coroutineScope null
-                    val login = profileJson.optString("login", username)
-                    val displayName = profileJson.optString("name", "").ifBlank { login }
-                    val avatarUrl = profileJson.optString("avatar_url", "https://github.com/$login.png")
-
-                    // Stars + latest pushed repo
-                    val reposArray = reposDeferred.await()
-                    var totalStars = 0
-                    var latestRepo = "no public repos"
-                    if (reposArray != null && reposArray.length() > 0) {
-                        latestRepo = reposArray.getJSONObject(0).optString("name", "repository")
-                        for (i in 0 until reposArray.length()) {
-                            totalStars += reposArray.getJSONObject(i).optInt("stargazers_count", 0)
-                        }
-                    }
-
-                    // Merged PR count
-                    val prsMerged = prsDeferred.await()?.optInt("total_count", 0) ?: 0
-
-                    // Contributions & Streak math (preserve cached data if Jogruber temporarily fails)
-                    val contributions = mutableListOf<ContributionDay>()
-                    var commitsYear = 0
-                    val contribJson = contribDeferred.await()
-                    if (contribJson != null) {
-                        val totalObj = contribJson.optJSONObject("total")
-                        commitsYear = totalObj?.optInt("lastYear", 0) ?: 0
-                        val arr = contribJson.optJSONArray("contributions")
-                        if (arr != null) {
-                            for (i in 0 until arr.length()) {
-                                val item = arr.getJSONObject(i)
-                                contributions.add(
-                                    ContributionDay(
-                                        date = item.optString("date"),
-                                        count = item.optInt("count", 0),
-                                        level = item.optInt("level", 0).coerceIn(0, 4)
-                                    )
-                                )
-                            }
-                        }
-                        if (commitsYear == 0) {
-                            commitsYear = contributions.sumOf { it.count }
-                        }
-                    } else if (existingCached != null) {
-                        contributions.addAll(existingCached.data.contributions)
-                        commitsYear = existingCached.data.commitsYear
-                    }
-
-                    val (currentStreak, bestStreak) = calculateStreaks(contributions)
-                    val commitsWeek = contributions.takeLast(7).sumOf { it.count }
-                    val commitsMonth = contributions.takeLast(30).sumOf { it.count }
-                    val prevMonth = contributions.dropLast(30).takeLast(30).sumOf { it.count }
-                    val commits16Weeks = contributions.takeLast(112).sumOf { it.count }
-
-                    val growthPercent = when {
-                        prevMonth > 0 -> (((commitsMonth - prevMonth) * 100.0) / prevMonth).toInt()
-                        commitsMonth > 0 -> 100
-                        else -> 0
-                    }
-
-                    val stats = GitHubUserStats(
-                        username = login,
-                        displayName = displayName,
-                        avatarUrl = avatarUrl,
-                        currentStreak = currentStreak,
-                        bestStreak = bestStreak,
-                        growthPercent = growthPercent,
-                        commitsYear = commitsYear,
-                        commits16Weeks = commits16Weeks,
-                        commitsMonth = commitsMonth,
-                        commitsWeek = commitsWeek,
-                        prsMerged = prsMerged,
-                        starsEarned = totalStars,
-                        latestRepo = latestRepo,
-                        contributions = contributions
-                    )
-
-                    val now = System.currentTimeMillis()
-                    statsCache[key] = CacheEntry(stats, now)
-                    saveStatsToDisk(key, stats, now)
-                    stats
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Error fetching GitHub stats for $username", e)
-                null
+            } else {
+                // 2. Fallback Path: Public REST + Jogruber scraper
+                fetchUserStatsViaPublicRest(cleanedUsername, existingCached, forceRefresh)
             }
+
+            if (stats != null) {
+                val now = System.currentTimeMillis()
+                statsCache[key] = CacheEntry(stats, now)
+                saveStatsToDisk(key, stats, now)
+            }
+
+            stats
         }
+
+    private fun fetchUserStatsViaGraphQL(
+        username: String,
+        token: String,
+        forceRefresh: Boolean
+    ): GitHubUserStats? {
+        return try {
+            val variables = JSONObject().put("login", username)
+            val root = httpPostGraphQL(
+                query = USER_STATS_GRAPHQL_QUERY,
+                variables = variables,
+                token = token,
+                bypassCache = forceRefresh
+            ) ?: return null
+
+            val userObj = root.optJSONObject("data")?.optJSONObject("user") ?: return null
+            val login = userObj.optString("login", username).ifBlank { username }
+            val rawName = if (userObj.isNull("name")) "" else userObj.optString("name", "")
+            val displayName = rawName.ifBlank { login }
+            val avatarUrl = userObj.optString("avatarUrl", "https://github.com/$login.png")
+                .ifBlank { "https://github.com/$login.png" }
+
+            // Contributions calendar (official GitHub data)
+            val calendarObj = userObj.optJSONObject("contributionsCollection")
+                ?.optJSONObject("contributionCalendar")
+            var commitsYear = calendarObj?.optInt("totalContributions", 0) ?: 0
+            val contributions = mutableListOf<ContributionDay>()
+
+            val weeksArr = calendarObj?.optJSONArray("weeks")
+            if (weeksArr != null) {
+                for (w in 0 until weeksArr.length()) {
+                    val daysArr = weeksArr.optJSONObject(w)?.optJSONArray("contributionDays") ?: continue
+                    for (d in 0 until daysArr.length()) {
+                        val dayObj = daysArr.optJSONObject(d) ?: continue
+                        val date = dayObj.optString("date")
+                        if (date.isBlank()) continue
+                        contributions.add(
+                            ContributionDay(
+                                date = date,
+                                count = dayObj.optInt("contributionCount", 0),
+                                level = mapGraphQLLevel(dayObj.optString("contributionLevel"))
+                            )
+                        )
+                    }
+                }
+            }
+
+            contributions.sortBy { it.date }
+            if (commitsYear == 0) {
+                commitsYear = contributions.sumOf { it.count }
+            }
+
+            // Merged PRs
+            val prsMerged = userObj.optJSONObject("pullRequests")?.optInt("totalCount", 0) ?: 0
+
+            // Stars + latest pushed repo
+            val repoNodes = userObj.optJSONObject("repositories")?.optJSONArray("nodes")
+            var totalStars = 0
+            var latestRepo = "no public repos"
+            if (repoNodes != null && repoNodes.length() > 0) {
+                for (i in 0 until repoNodes.length()) {
+                    val repo = repoNodes.optJSONObject(i) ?: continue
+                    if (latestRepo == "no public repos") {
+                        latestRepo = repo.optString("name", "repository").ifBlank { "repository" }
+                    }
+                    totalStars += repo.optInt("stargazerCount", 0)
+                }
+            }
+
+            Log.d(TAG, "Synced @$login via GitHub GraphQL (1 call)")
+            buildUserStats(
+                login = login,
+                displayName = displayName,
+                avatarUrl = avatarUrl,
+                commitsYear = commitsYear,
+                prsMerged = prsMerged,
+                totalStars = totalStars,
+                latestRepo = latestRepo,
+                contributions = contributions
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "GraphQL parse error for $username", e)
+            null
+        }
+    }
+
+    private suspend fun fetchUserStatsViaPublicRest(
+        username: String,
+        existingCached: CacheEntry<GitHubUserStats>?,
+        forceRefresh: Boolean
+    ): GitHubUserStats? {
+        return try {
+            coroutineScope {
+                val profileDeferred = async {
+                    httpGetJson(
+                        url = "https://api.github.com/users/$username",
+                        bypassCache = forceRefresh
+                    )
+                }
+                val reposDeferred = async {
+                    httpGetArray(
+                        url = "https://api.github.com/users/$username/repos?per_page=100&sort=pushed&type=owner",
+                        bypassCache = forceRefresh
+                    )
+                }
+                val prsDeferred = async {
+                    httpGetJson(
+                        url = "https://api.github.com/search/issues?q=author:$username+type:pr+is:merged&per_page=1",
+                        bypassCache = forceRefresh
+                    )
+                }
+                val contribDeferred = async {
+                    httpGetJson(
+                        url = "https://github-contributions-api.jogruber.de/v4/$username?y=last",
+                        bypassCache = forceRefresh
+                    )
+                }
+
+                val profileJson = profileDeferred.await() ?: return@coroutineScope null
+                val login = profileJson.optString("login", username)
+                val rawName = if (profileJson.isNull("name")) "" else profileJson.optString("name", "")
+                val displayName = rawName.ifBlank { login }
+                val avatarUrl = profileJson.optString("avatar_url", "https://github.com/$login.png")
+
+                // Stars + latest pushed repo
+                val reposArray = reposDeferred.await()
+                var totalStars = 0
+                var latestRepo = "no public repos"
+                if (reposArray != null && reposArray.length() > 0) {
+                    latestRepo = reposArray.getJSONObject(0).optString("name", "repository")
+                    for (i in 0 until reposArray.length()) {
+                        totalStars += reposArray.getJSONObject(i).optInt("stargazers_count", 0)
+                    }
+                }
+
+                // Merged PR count
+                val prsMerged = prsDeferred.await()?.optInt("total_count", 0) ?: 0
+
+                // Contributions & Streak math (preserve cached data if Jogruber temporarily fails)
+                val contributions = mutableListOf<ContributionDay>()
+                var commitsYear = 0
+                val contribJson = contribDeferred.await()
+                if (contribJson != null) {
+                    val totalObj = contribJson.optJSONObject("total")
+                    commitsYear = totalObj?.optInt("lastYear", 0) ?: 0
+                    val arr = contribJson.optJSONArray("contributions")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val item = arr.getJSONObject(i)
+                            contributions.add(
+                                ContributionDay(
+                                    date = item.optString("date"),
+                                    count = item.optInt("count", 0),
+                                    level = item.optInt("level", 0).coerceIn(0, 4)
+                                )
+                            )
+                        }
+                    }
+                    if (commitsYear == 0) {
+                        commitsYear = contributions.sumOf { it.count }
+                    }
+                } else if (existingCached != null) {
+                    contributions.addAll(existingCached.data.contributions)
+                    commitsYear = existingCached.data.commitsYear
+                }
+
+                Log.d(TAG, "Synced @$login via Public REST fallback")
+                buildUserStats(
+                    login = login,
+                    displayName = displayName,
+                    avatarUrl = avatarUrl,
+                    commitsYear = commitsYear,
+                    prsMerged = prsMerged,
+                    totalStars = totalStars,
+                    latestRepo = latestRepo,
+                    contributions = contributions
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Error fetching GitHub REST stats for $username", e)
+            null
+        }
+    }
+
+    private fun buildUserStats(
+        login: String,
+        displayName: String,
+        avatarUrl: String,
+        commitsYear: Int,
+        prsMerged: Int,
+        totalStars: Int,
+        latestRepo: String,
+        contributions: List<ContributionDay>
+    ): GitHubUserStats {
+        val (currentStreak, bestStreak) = calculateStreaks(contributions)
+        val commitsWeek = contributions.takeLast(7).sumOf { it.count }
+        val commitsMonth = contributions.takeLast(30).sumOf { it.count }
+        val prevMonth = contributions.dropLast(30).takeLast(30).sumOf { it.count }
+        val commits16Weeks = contributions.takeLast(112).sumOf { it.count }
+
+        val growthPercent = when {
+            prevMonth > 0 -> (((commitsMonth - prevMonth) * 100.0) / prevMonth).toInt()
+            commitsMonth > 0 -> 100
+            else -> 0
+        }
+
+        return GitHubUserStats(
+            username = login,
+            displayName = displayName,
+            avatarUrl = avatarUrl,
+            currentStreak = currentStreak,
+            bestStreak = bestStreak,
+            growthPercent = growthPercent,
+            commitsYear = commitsYear,
+            commits16Weeks = commits16Weeks,
+            commitsMonth = commitsMonth,
+            commitsWeek = commitsWeek,
+            prsMerged = prsMerged,
+            starsEarned = totalStars,
+            latestRepo = latestRepo,
+            contributions = contributions
+        )
+    }
+
+    private fun mapGraphQLLevel(level: String): Int = when (level) {
+        "FIRST_QUARTILE" -> 1
+        "SECOND_QUARTILE" -> 2
+        "THIRD_QUARTILE" -> 3
+        "FOURTH_QUARTILE" -> 4
+        else -> 0
+    }
 
     suspend fun fetchFriendsFeed(usernames: List<String>, forceRefresh: Boolean = false): List<FriendFeedEvent> =
         withContext(Dispatchers.IO) {
@@ -882,6 +1060,44 @@ object GitTrackRepository {
             diffMinutes < 60 -> "${diffMinutes}m"
             diffMinutes < 1440 -> "${diffMinutes / 60}h"
             else -> "${diffMinutes / 1440}d"
+        }
+    }
+
+    private fun httpPostGraphQL(
+        query: String,
+        variables: JSONObject,
+        token: String,
+        bypassCache: Boolean
+    ): JSONObject? {
+        val payload = JSONObject().apply {
+            put("query", query)
+            put("variables", variables)
+        }.toString()
+
+        val builder = Request.Builder()
+            .url(GITHUB_GRAPHQL_URL)
+            .header("User-Agent", "GitTrack-Android")
+            .header("Accept", "application/vnd.github+json")
+            .header("Authorization", "Bearer $token")
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+
+        if (bypassCache) {
+            builder.header("Cache-Control", "no-cache")
+            builder.header("Pragma", "no-cache")
+        }
+
+        return try {
+            httpClient.newCall(builder.build()).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "GraphQL HTTP ${response.code}")
+                    return null
+                }
+                val body = response.body?.string() ?: return null
+                JSONObject(body)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "GraphQL network error", e)
+            null
         }
     }
 

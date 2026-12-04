@@ -14,6 +14,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
 import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
@@ -64,6 +65,7 @@ class HomeFragment : Fragment() {
     private var lastBoundStats: GitHubUserStats? = null
     private var lastBoundFeed: List<FriendFeedEvent>? = null
     private var lastBoundNoFriends: Boolean? = null
+    private var lastBoundHandleBlank: Boolean? = null
     private var latestFeedEvents: List<FriendFeedEvent> = emptyList()
     private var hasNoTrackedFriends = false
 
@@ -153,6 +155,7 @@ class HomeFragment : Fragment() {
         lastBoundStats = null
         lastBoundFeed = null
         lastBoundNoFriends = null
+        lastBoundHandleBlank = null
         super.onDestroyView()
     }
 
@@ -286,7 +289,7 @@ class HomeFragment : Fragment() {
         if (cachedFeed.isNotEmpty()) {
             latestFeedEvents = cachedFeed
             hasNoTrackedFriends = false
-            bindFriendsFeed(cachedFeed, false)
+            bindFriendsFeed(cachedFeed, false, handle.isBlank())
         }
         if (cachedStats != null) {
             hasLoadedOnce = true
@@ -369,7 +372,7 @@ class HomeFragment : Fragment() {
                 if (isAdded) {
                     latestFeedEvents = feedEvents
                     hasNoTrackedFriends = trackedUsernames.isEmpty()
-                    bindFriendsFeed(feedEvents, hasNoTrackedFriends)
+                    bindFriendsFeed(feedEvents, hasNoTrackedFriends, handle.isBlank())
                 }
             } finally {
                 if (isAdded) {
@@ -492,36 +495,72 @@ class HomeFragment : Fragment() {
         }
     }
 
-    private fun showFeedMessage(message: String) {
+    private fun showActionableEmptyFeed(
+        @DrawableRes iconRes: Int,
+        title: String,
+        message: String,
+        ctaLabel: String,
+        onCtaClick: () -> Unit
+    ) {
         SkeletonShimmer.stopAllInside(layoutFriendsFeedContainer)
         layoutFriendsFeedContainer.removeAllViews()
-        val monoFont = ResourcesCompat.getFont(requireContext(), R.font.jetbrains_mono)
-        val tv = TextView(requireContext()).apply {
-            text = message
-            setTextColor(Color.parseColor("#9CA3AF"))
-            textSize = 12f
-            typeface = monoFont
-        }
-        layoutFriendsFeedContainer.addView(tv)
+
+        val emptyView = LayoutInflater.from(requireContext())
+            .inflate(R.layout.layout_actionable_empty_state, layoutFriendsFeedContainer, false)
+
+        emptyView.findViewById<ImageView>(R.id.ivEmptyIcon).setImageResource(iconRes)
+        emptyView.findViewById<TextView>(R.id.tvEmptyTitle).text = title
+        emptyView.findViewById<TextView>(R.id.tvEmptyMessage).text = message
+
+        val btnAction = emptyView.findViewById<TextView>(R.id.btnEmptyAction)
+        btnAction.text = ctaLabel
+        btnAction.applySpringPress(0.94f)
+        btnAction.setOnClickListener { onCtaClick() }
+
+        layoutFriendsFeedContainer.addView(emptyView)
     }
 
-    private fun bindFriendsFeed(events: List<FriendFeedEvent>, noFriendsTracked: Boolean) {
-        if (events == lastBoundFeed && noFriendsTracked == lastBoundNoFriends) return
+    private fun bindFriendsFeed(
+        events: List<FriendFeedEvent>,
+        noFriendsTracked: Boolean,
+        isHandleBlank: Boolean = GitTrackRepository.getCachedHandle(requireContext()).isBlank()
+    ) {
+        if (events == lastBoundFeed &&
+            noFriendsTracked == lastBoundNoFriends &&
+            isHandleBlank == lastBoundHandleBlank
+        ) return
+
         lastBoundFeed = events
         lastBoundNoFriends = noFriendsTracked
+        lastBoundHandleBlank = isHandleBlank
 
         SkeletonShimmer.stopAllInside(layoutFriendsFeedContainer)
         layoutFriendsFeedContainer.removeAllViews()
         val monoFont = ResourcesCompat.getFont(requireContext(), R.font.jetbrains_mono)
 
         if (events.isEmpty()) {
-            showFeedMessage(
-                if (noFriendsTracked) {
-                    "No friends tracked yet. Tap 'See all' or the green button to add GitHub handles."
-                } else {
-                    "No recent public push or PR activity from tracked friends."
-                }
-            )
+            when {
+                isHandleBlank -> showActionableEmptyFeed(
+                    iconRes = R.drawable.ic_github_logo,
+                    title = "Connect your GitHub",
+                    message = "Link your username to track streaks and compare commits.",
+                    ctaLabel = "Link GitHub"
+                ) { openMainTab(R.id.settingsFragment) }
+
+                noFriendsTracked -> showActionableEmptyFeed(
+                    iconRes = R.drawable.ic_github_logo,
+                    title = "No friends tracked yet",
+                    message = "Follow developers to see live pushes and leaderboard ranks.",
+                    ctaLabel = "Add Friends"
+                ) { openMainTab(R.id.manageFragment) }
+
+                else -> showActionableEmptyFeed(
+                    iconRes = R.drawable.ic_github_logo,
+                    title = "All quiet for now",
+                    message = "No recent public pushes or PRs from your tracked circle.",
+                    ctaLabel = "Refresh Feed"
+                ) { loadDashboardData(forceRefresh = true) }
+            }
             return
         }
 
