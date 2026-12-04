@@ -11,6 +11,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -21,9 +22,12 @@ import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.messaging.FirebaseMessaging
+import com.subha.gittrack.UiMotion.animateProgressSmooth
 import com.subha.gittrack.UiMotion.applySpringPress
 import com.subha.gittrack.UiMotion.applyTopStatusBarInset
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 class SettingsFragment : Fragment() {
 
@@ -41,6 +45,11 @@ class SettingsFragment : Fragment() {
     private lateinit var etGithubPat: EditText
     private lateinit var tvPatStatus: TextView
     private lateinit var btnClearGithubPat: TextView
+    private lateinit var layoutApiQuota: View
+    private lateinit var tvQuotaCount: TextView
+    private lateinit var tvQuotaReset: TextView
+    private lateinit var pbApiQuota: ProgressBar
+    private lateinit var tvAppVersionFooter: TextView
     private lateinit var btnSignOut: View
     private lateinit var tvSignOutLabel: TextView
 
@@ -63,6 +72,11 @@ class SettingsFragment : Fragment() {
         etGithubPat = view.findViewById(R.id.etGithubPat)
         tvPatStatus = view.findViewById(R.id.tvPatStatus)
         btnClearGithubPat = view.findViewById(R.id.btnClearGithubPat)
+        layoutApiQuota = view.findViewById(R.id.layoutApiQuota)
+        tvQuotaCount = view.findViewById(R.id.tvQuotaCount)
+        tvQuotaReset = view.findViewById(R.id.tvQuotaReset)
+        pbApiQuota = view.findViewById(R.id.pbApiQuota)
+        tvAppVersionFooter = view.findViewById(R.id.tvAppVersionFooter)
         btnSignOut = view.findViewById(R.id.btnSignOut)
         tvSignOutLabel = view.findViewById(R.id.tvSignOutLabel)
 
@@ -114,6 +128,14 @@ class SettingsFragment : Fragment() {
 
         refreshPatUiState()
 
+        layoutApiQuota.setOnClickListener { refreshApiQuota(showFeedback = true) }
+        refreshApiQuota(showFeedback = false)
+
+        val installedVer = GitTrackReleaseAndQuota.getInstalledVersionName(requireContext())
+        tvAppVersionFooter.text = "GitTrack v$installedVer • Firebase Auth & FCM"
+        tvAppVersionFooter.setOnClickListener { checkReleaseFromFooter() }
+        refreshReleaseFooterSilently()
+
         btnSavePat.setOnClickListener { saveGithubPat() }
         etGithubPat.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
@@ -128,6 +150,7 @@ class SettingsFragment : Fragment() {
             GitTrackRepository.clearGithubToken(requireContext())
             etGithubPat.text.clear()
             refreshPatUiState()
+            refreshApiQuota(showFeedback = false)
             GitTrackSnackbar.show(
                 activity = requireActivity(),
                 message = "GitHub token removed",
@@ -326,6 +349,7 @@ class SettingsFragment : Fragment() {
                 tvPatStatus.setTextColor(Color.parseColor("#39FF88"))
                 btnClearGithubPat.visibility = View.VISIBLE
                 hideKeyboard(etGithubPat)
+                refreshApiQuota(showFeedback = false)
                 GitTrackSnackbar.show(
                     activity = requireActivity(),
                     message = "5,000 req/hr API limit unlocked",
@@ -348,6 +372,102 @@ class SettingsFragment : Fragment() {
             tvPatStatus.text = "60 req/hr limit • Add read-only PAT for 5,000 req/hr"
             tvPatStatus.setTextColor(Color.parseColor("#9CA3AF"))
             btnClearGithubPat.visibility = View.GONE
+        }
+    }
+
+    private fun refreshApiQuota(showFeedback: Boolean) {
+        tvQuotaCount.text = "Checking API quota..."
+        tvQuotaReset.text = ""
+
+        val appCtx = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val token = GitTrackRepository.getActiveGithubToken(appCtx)
+            val quota = GitTrackReleaseAndQuota.fetchApiQuota(token)
+            if (!isAdded || view == null) return@launch
+
+            if (quota == null) {
+                tvQuotaCount.text = "API quota unavailable (offline)"
+                tvQuotaReset.text = "tap to retry"
+                pbApiQuota.progress = 0
+                return@launch
+            }
+
+            val fmt = NumberFormat.getIntegerInstance(Locale.US)
+            val tier = if (quota.isAuthenticated) "PAT" else "Public"
+            tvQuotaCount.text =
+                "${fmt.format(quota.remaining)} / ${fmt.format(quota.limit)} left ($tier)"
+            tvQuotaReset.text = quota.formatResetCountdown()
+
+            val barColor = when {
+                quota.remainingPercent <= 10 -> "#F87171"
+                quota.remainingPercent <= 30 -> "#FBBF24"
+                else -> "#39FF88"
+            }
+            pbApiQuota.progressTintList = ColorStateList.valueOf(Color.parseColor(barColor))
+            pbApiQuota.animateProgressSmooth(quota.remaining, quota.limit, durationMs = 450L)
+
+            if (showFeedback) {
+                GitTrackSnackbar.show(
+                    activity = requireActivity(),
+                    message = "Quota synced: ${fmt.format(quota.remaining)} requests remaining",
+                    type = GitTrackSnackbar.Type.INFO
+                )
+            }
+        }
+    }
+
+    private fun refreshReleaseFooterSilently() {
+        val appCtx = requireContext().applicationContext
+        val installedVer = GitTrackReleaseAndQuota.getInstalledVersionName(appCtx)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val token = GitTrackRepository.getActiveGithubToken(appCtx)
+            val update = GitTrackReleaseAndQuota.checkForUpdate(appCtx, token, forceCheck = false)
+            if (!isAdded || view == null) return@launch
+
+            if (update != null) {
+                tvAppVersionFooter.text =
+                    "● Update available: ${update.latestTag} (installed v$installedVer) • Tap to download"
+                tvAppVersionFooter.setTextColor(Color.parseColor("#39FF88"))
+                tvAppVersionFooter.setOnClickListener {
+                    GitHubUrlOpener.openUrl(requireContext(), update.targetUrl)
+                }
+            }
+        }
+    }
+
+    private fun checkReleaseFromFooter() {
+        val appCtx = requireContext().applicationContext
+        val installedVer = GitTrackReleaseAndQuota.getInstalledVersionName(appCtx)
+        tvAppVersionFooter.text = "Checking GitHub Releases..."
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val token = GitTrackRepository.getActiveGithubToken(appCtx)
+            val update = GitTrackReleaseAndQuota.checkForUpdate(appCtx, token, forceCheck = true)
+            if (!isAdded || view == null) return@launch
+
+            if (update != null) {
+                tvAppVersionFooter.text = "● Update available: ${update.latestTag} • Tap to download"
+                tvAppVersionFooter.setTextColor(Color.parseColor("#39FF88"))
+                tvAppVersionFooter.setOnClickListener {
+                    GitHubUrlOpener.openUrl(requireContext(), update.targetUrl)
+                }
+                GitTrackSnackbar.show(
+                    activity = requireActivity(),
+                    message = "GitTrack ${update.latestTag} is available",
+                    type = GitTrackSnackbar.Type.SUCCESS,
+                    actionLabel = "Update"
+                ) {
+                    GitHubUrlOpener.openUrl(requireContext(), update.targetUrl)
+                }
+            } else {
+                tvAppVersionFooter.text = "GitTrack v$installedVer • Up to date"
+                tvAppVersionFooter.setTextColor(Color.parseColor("#6B7280"))
+                GitTrackSnackbar.show(
+                    activity = requireActivity(),
+                    message = "You're on the latest version (v$installedVer)",
+                    type = GitTrackSnackbar.Type.INFO
+                )
+            }
         }
     }
 }

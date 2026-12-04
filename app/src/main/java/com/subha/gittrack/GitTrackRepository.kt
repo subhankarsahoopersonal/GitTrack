@@ -138,6 +138,14 @@ object GitTrackRepository {
         return !githubPat.isNullOrBlank()
     }
 
+    fun getActiveGithubToken(context: Context): String? {
+        ensureContext(context)
+        if (githubPat.isNullOrBlank()) {
+            loadSavedToken(context)
+        }
+        return githubPat?.takeIf { it.isNotBlank() }
+    }
+
     suspend fun verifyGithubToken(token: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val cleaned = token.trim()
         if (cleaned.isBlank()) return@withContext false to "Token cannot be empty"

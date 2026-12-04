@@ -29,6 +29,8 @@ import androidx.core.view.updateLayoutParams
 import androidx.navigation.NavController
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.google.android.material.card.MaterialCardView
 import com.google.firebase.messaging.FirebaseMessaging
 import com.subha.gittrack.UiMotion.applySpringPress
@@ -77,6 +79,30 @@ class MainActivity : AppCompatActivity() {
         GitTrackMessagingService.createNotificationChannels(this)
         handleNotificationIntent(intent)
         askNotificationPermission()
+
+        runSilentReleaseCheck()
+    }
+
+    private fun runSilentReleaseCheck() {
+        lifecycleScope.launch {
+            val token = GitTrackRepository.getActiveGithubToken(applicationContext)
+            val update = GitTrackReleaseAndQuota.checkForUpdate(
+                context = applicationContext,
+                token = token,
+                forceCheck = false
+            ) ?: return@launch
+
+            if (isFinishing || isDestroyed) return@launch
+
+            GitTrackSnackbar.show(
+                activity = this@MainActivity,
+                message = "GitTrack ${update.latestTag} is available",
+                type = GitTrackSnackbar.Type.SUCCESS,
+                actionLabel = "Update"
+            ) {
+                GitHubUrlOpener.openUrl(this@MainActivity, update.targetUrl)
+            }
+        }
     }
 
     private fun setupBottomNavigation() {
