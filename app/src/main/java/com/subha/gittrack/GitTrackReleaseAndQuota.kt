@@ -101,11 +101,6 @@ object GitTrackReleaseAndQuota {
         }
     }
 
-    /**
-     * Silently checks GitHub Releases for a newer version.
-     * Throttled to once every 6 hours unless forceCheck = true.
-     * Returns null if already up to date, offline, or no release is published yet.
-     */
     suspend fun checkForUpdate(
         context: Context,
         token: String? = null,
