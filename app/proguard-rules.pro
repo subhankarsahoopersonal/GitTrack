@@ -44,7 +44,8 @@
 -keep class coil.util.** { *; }
 -dontwarn coil.**
 
-# --- EncryptedSharedPreferences / Tink ---
+# --- EncryptedSharedPreferences / Tink (safe if dependency stays in Gradle) ---
+-keep class com.google.crypto.tink.** { *; }
 -dontwarn com.google.crypto.tink.**
 
 # --- Strip verbose/debug logs in release builds ---

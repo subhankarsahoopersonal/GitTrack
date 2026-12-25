@@ -102,7 +102,7 @@ dependencies {
     implementation("androidx.security:security-crypto:1.1.0")
 
     // Chrome Custom Tabs (in-app GitHub repo & profile viewer)
-    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.browser:browser:1.10.0")
 
     // Android 12+ SplashScreen API
     implementation("androidx.core:core-splashscreen:1.0.1")

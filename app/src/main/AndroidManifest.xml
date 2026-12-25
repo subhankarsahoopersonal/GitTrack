@@ -19,10 +19,21 @@
             android:launchMode="singleTop"
             android:exported="true"
             android:theme="@style/Theme.GitTrack.Starting">
+            <!-- 1. Launcher filter: MUST stay separate with no <data> tags -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- 2. GitHub OAuth deep-link filter -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="gittrack"
+                    android:host="oauth"
+                    android:pathPrefix="/callback" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"

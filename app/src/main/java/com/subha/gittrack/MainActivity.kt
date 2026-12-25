@@ -62,6 +62,8 @@ class MainActivity : AppCompatActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
 
+        GitTrackRepository.loadSavedToken(applicationContext)
+
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -72,7 +74,6 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_main)
         setupSystemBars()
-        GitTrackRepository.loadSavedToken(applicationContext)
 
         setupBottomNavigation()
         GitTrackMessagingService.createNotificationChannels(this)
@@ -80,6 +81,7 @@ class MainActivity : AppCompatActivity() {
         askNotificationPermission()
 
         runSilentReleaseCheck()
+        handleOAuthIntent(intent)
     }
 
     private fun runSilentReleaseCheck() {
@@ -281,6 +283,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleNotificationIntent(intent)
+        handleOAuthIntent(intent)
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
@@ -329,5 +332,31 @@ class MainActivity : AppCompatActivity() {
             windowInsets
         }
         ViewCompat.requestApplyInsets(bottomDock)
+    }
+
+    private fun handleOAuthIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (!GitHubOAuthManager.isOAuthCallback(data)) return
+        intent.data = null
+
+        lifecycleScope.launch {
+            when (val result = GitHubOAuthManager.handleCallbackUri(applicationContext, data)) {
+                is OAuthResult.Success -> {
+                    val handleMsg = if (result.login.isNotBlank()) "Connected @${result.login}" else "GitHub connected"
+                    GitTrackSnackbar.show(
+                        activity = this@MainActivity,
+                        message = "$handleMsg • 5,000 req/hr active",
+                        type = GitTrackSnackbar.Type.SUCCESS
+                    )
+                }
+                is OAuthResult.Error -> {
+                    GitTrackSnackbar.show(
+                        activity = this@MainActivity,
+                        message = result.message,
+                        type = GitTrackSnackbar.Type.ERROR
+                    )
+                }
+            }
+        }
     }
 }

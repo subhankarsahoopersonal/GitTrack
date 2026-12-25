@@ -146,18 +146,27 @@
                             android:textColor="#9CA3AF"
                             android:textSize="11sp" />
 
-                        <TextView
+                        <!-- Rounded GOOGLE AUTH VERIFIED Badge -->
+                        <com.google.android.material.card.MaterialCardView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:background="#1A39FF88"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:paddingHorizontal="8dp"
-                            android:paddingVertical="3dp"
-                            android:text="GOOGLE AUTH VERIFIED"
-                            android:textColor="#39FF88"
-                            android:textSize="9sp"
-                            android:textStyle="bold" />
+                            app:cardBackgroundColor="#1A39FF88"
+                            app:cardCornerRadius="8dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:paddingHorizontal="8dp"
+                                android:paddingVertical="3dp"
+                                android:text="GOOGLE AUTH VERIFIED"
+                                android:textColor="#39FF88"
+                                android:textSize="9sp"
+                                android:textStyle="bold" />
+                        </com.google.android.material.card.MaterialCardView>
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -189,60 +198,72 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
-                    <LinearLayout
+                    <!-- Rounded GitHub Handle Input -->
+                    <com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
-                        android:background="#0B0D12"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="6dp">
+                        app:cardBackgroundColor="#0B0D12"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#1AFFFFFF"
+                        app:strokeWidth="1dp">
 
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:src="@drawable/ic_github_logo"
-                            app:tint="#39FF88" />
-
-                        <EditText
-                            android:id="@+id/etOwnGithubHandle"
-                            android:layout_width="0dp"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:layout_marginHorizontal="10dp"
-                            android:layout_weight="1"
                             android:background="@android:color/transparent"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:hint="Enter @your_handle"
-                            android:imeOptions="actionDone"
-                            android:inputType="textNoSuggestions"
-                            android:maxLines="1"
-                            android:textColor="#FFFFFF"
-                            android:textColorHint="#6B7280"
-                            android:textSize="13sp" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="6dp">
 
-                        <com.google.android.material.card.MaterialCardView
-                            android:id="@+id/btnSaveGithubHandle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:clickable="true"
-                            android:focusable="true"
-                            app:cardBackgroundColor="#39FF88"
-                            app:cardCornerRadius="10dp"
-                            app:rippleColor="#330B0D12"
-                            app:strokeWidth="0dp">
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:src="@drawable/ic_github_logo"
+                                app:tint="#39FF88" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
+                            <EditText
+                                android:id="@+id/etOwnGithubHandle"
+                                android:layout_width="0dp"
                                 android:layout_height="match_parent"
-                                android:fontFamily="@font/space_grotesk"
-                                android:gravity="center"
-                                android:paddingHorizontal="14dp"
-                                android:text="Save"
-                                android:textColor="#0B0D12"
-                                android:textSize="12sp"
-                                android:textStyle="bold" />
-                        </com.google.android.material.card.MaterialCardView>
-                    </LinearLayout>
+                                android:layout_marginHorizontal="10dp"
+                                android:layout_weight="1"
+                                android:background="@android:color/transparent"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:hint="Enter @your_handle"
+                                android:imeOptions="actionDone"
+                                android:inputType="textNoSuggestions"
+                                android:maxLines="1"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#6B7280"
+                                android:textSize="13sp" />
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/btnSaveGithubHandle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                app:cardBackgroundColor="#39FF88"
+                                app:cardCornerRadius="10dp"
+                                app:cardElevation="0dp"
+                                app:rippleColor="#330B0D12"
+                                app:strokeWidth="0dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="match_parent"
+                                    android:fontFamily="@font/space_grotesk"
+                                    android:gravity="center"
+                                    android:paddingHorizontal="14dp"
+                                    android:text="Save"
+                                    android:textColor="#0B0D12"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
 
                     <TextView
                         android:id="@+id/tvGithubConnectionStatus"
@@ -256,14 +277,14 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 3b. Optional GitHub API Token (5,000 req/hr) -->
+            <!-- 3b. GitHub API Access (1-Tap OAuth + Manual PAT Fallback) -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="26dp"
                 android:fontFamily="@font/jetbrains_mono"
                 android:letterSpacing="0.08"
-                android:text="GITHUB API TOKEN (OPTIONAL)"
+                android:text="GITHUB API ACCESS (5,000 REQ/HR)"
                 android:textColor="#6B7280"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -283,56 +304,140 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
-                    <LinearLayout
+                    <!-- Primary 1-Tap GitHub App OAuth CTA -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/btnConnectGithub"
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
-                        android:background="#0B0D12"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="6dp">
+                        android:clickable="true"
+                        android:focusable="true"
+                        app:cardBackgroundColor="#39FF88"
+                        app:cardCornerRadius="12dp"
+                        app:cardElevation="0dp"
+                        app:rippleColor="#330B0D12"
+                        app:strokeWidth="0dp">
 
-                        <EditText
-                            android:id="@+id/etGithubPat"
-                            android:layout_width="0dp"
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:layout_marginEnd="8dp"
-                            android:layout_weight="1"
-                            android:background="@android:color/transparent"
-                            android:fontFamily="@font/jetbrains_mono"
-                            android:hint="ghp_... or github_pat_..."
-                            android:imeOptions="actionDone"
-                            android:inputType="textPassword"
-                            android:maxLines="1"
-                            android:textColor="#FFFFFF"
-                            android:textColorHint="#6B7280"
-                            android:textSize="13sp" />
+                            android:gravity="center"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp">
 
-                        <com.google.android.material.card.MaterialCardView
-                            android:id="@+id/btnSaveGithubPat"
-                            android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:clickable="true"
-                            android:focusable="true"
-                            app:cardBackgroundColor="#39FF88"
-                            app:cardCornerRadius="10dp"
-                            app:rippleColor="#330B0D12"
-                            app:strokeWidth="0dp">
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:contentDescription="GitHub"
+                                android:src="@drawable/ic_github_logo"
+                                app:tint="#0B0D12" />
 
                             <TextView
+                                android:id="@+id/tvConnectGithubLabel"
                                 android:layout_width="wrap_content"
-                                android:layout_height="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
                                 android:fontFamily="@font/space_grotesk"
-                                android:gravity="center"
-                                android:paddingHorizontal="14dp"
-                                android:text="Save"
+                                android:includeFontPadding="false"
+                                android:text="Connect GitHub (1-Tap)"
                                 android:textColor="#0B0D12"
-                                android:textSize="12sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
-                        </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Subtle Divider -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginVertical="12dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1"
+                            android:background="#0FFFFFFF" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="10dp"
+                            android:fontFamily="@font/jetbrains_mono"
+                            android:text="OR MANUAL PAT"
+                            android:textColor="#6B7280"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1"
+                            android:background="#0FFFFFFF" />
                     </LinearLayout>
 
-                    <!-- Restored PAT Status + CLEAR Row -->
+                    <!-- Rounded Manual PAT Input Fallback -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        app:cardBackgroundColor="#0B0D12"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="#1AFFFFFF"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@android:color/transparent"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="6dp">
+
+                            <EditText
+                                android:id="@+id/etGithubPat"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:background="@android:color/transparent"
+                                android:fontFamily="@font/jetbrains_mono"
+                                android:hint="ghp_... or github_pat_..."
+                                android:imeOptions="actionDone"
+                                android:inputType="textPassword"
+                                android:maxLines="1"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#6B7280"
+                                android:textSize="13sp" />
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:id="@+id/btnSaveGithubPat"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                app:cardBackgroundColor="#39FF88"
+                                app:cardCornerRadius="10dp"
+                                app:cardElevation="0dp"
+                                app:rippleColor="#330B0D12"
+                                app:strokeWidth="0dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="match_parent"
+                                    android:fontFamily="@font/space_grotesk"
+                                    android:gravity="center"
+                                    android:paddingHorizontal="14dp"
+                                    android:text="Save"
+                                    android:textColor="#0B0D12"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold" />
+                            </com.google.android.material.card.MaterialCardView>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Status + Disconnect / Clear Row -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -346,7 +451,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="@font/jetbrains_mono"
-                            android:text="60 req/hr limit • Add read-only PAT for 5,000 req/hr"
+                            android:text="60 req/hr limit • Connect GitHub for auto-refreshing 5,000 req/hr"
                             android:textColor="#9CA3AF"
                             android:textSize="11sp" />
 

@@ -14,21 +14,41 @@ export default {
   // Manual trigger endpoint for testing & forcing cache refresh:
   // curl.exe -H "Authorization: Bearer YOUR_ADMIN_SECRET" "https://gittrack-notifier.<subdomain>.workers.dev/?mode=test_ping"
   async fetch(request, env) {
-    const url = new URL(request.url);
-    const authHeader = request.headers.get("Authorization") || "";
-    const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-    const queryKey = url.searchParams.get("key") || "";
+      const url = new URL(request.url);
 
-    if (!env.ADMIN_TRIGGER_SECRET || (bearer !== env.ADMIN_TRIGGER_SECRET && queryKey !== env.ADMIN_TRIGGER_SECRET)) {
-      return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
-    }
+      // Public OAuth routes for GitTrack Android app (v2.0.0)
+      if (url.pathname === "/auth/github/start" && request.method === "GET") {
+        return handleGithubOAuthStart(url, env);
+      }
+      if (url.pathname === "/auth/github/callback" && request.method === "GET") {
+        return handleGithubOAuthCallback(url, env);
+      }
+      if (url.pathname === "/auth/github/exchange" && request.method === "POST") {
+        return handleGithubOAuthExchange(request, env);
+      }
+      if (url.pathname === "/auth/github/refresh" && request.method === "POST") {
+        return handleGithubOAuthRefresh(request, env);
+      }
 
-    const mode = (url.searchParams.get("mode") || "normal").toLowerCase();
-    const forceRefreshUsers = url.searchParams.get("refresh") === "1" || mode === "refresh_cache";
+      // Existing admin routes (?mode=test_ping, ?mode=normal, ?mode=refresh_cache)
+      const authHeader = request.headers.get("Authorization") || "";
+      const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+      const queryKey = url.searchParams.get("key") || "";
 
-    const summary = await runNotifier(env, mode, forceRefreshUsers);
-    return jsonResponse({ ok: true, mode, summary }, 200);
-  },
+      if (!env.ADMIN_TRIGGER_SECRET || (bearer !== env.ADMIN_TRIGGER_SECRET && queryKey !== env.ADMIN_TRIGGER_SECRET)) {
+        return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
+      }
+
+      try {
+        const mode = (url.searchParams.get("mode") || "normal").toLowerCase();
+        const forceRefreshUsers = url.searchParams.get("refresh") === "1" || mode === "refresh_cache";
+        const summary = await runNotifier(env, mode, forceRefreshUsers);
+        return jsonResponse({ ok: true, mode, summary }, 200);
+      } catch (err) {
+        console.error(err);
+        return jsonResponse({ ok: false, error: err?.message || String(err) }, 500);
+      }
+    },
 };
 
 // ============================================================================
@@ -765,5 +785,235 @@ function jsonResponse(obj, status = 200) {
   return new Response(JSON.stringify(obj, null, 2), {
     status,
     headers: { "Content-Type": "application/json" },
+  });
+}
+
+// ============================================================================
+// GITHUB APP OAUTH ROUTES (v2.0.0 — SINGLE-USE TICKET + 8H AUTO-REFRESH)
+// ============================================================================
+
+const GH_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
+const GH_ACCESS_TOKEN_URL = "https://github.com/login/oauth/access_token";
+const GH_USER_URL = "https://api.github.com/user";
+const APP_CALLBACK_SCHEME = "gittrack://oauth/callback";
+const KV_OAUTH_TICKET_PREFIX = "oauth_ticket:";
+
+function handleGithubOAuthStart(url, env) {
+  const clientId = (env.GITHUB_CLIENT_ID || "").trim();
+  if (!clientId) {
+    return jsonResponse({ ok: false, error: "Missing GITHUB_CLIENT_ID secret" }, 500);
+  }
+
+  const state = (url.searchParams.get("state") || "").trim();
+  if (!state || state.length < 16 || state.length > 128) {
+    return jsonResponse({ ok: false, error: "Invalid OAuth state parameter" }, 400);
+  }
+
+  const redirectUri = `${url.origin}/auth/github/callback`;
+  const authUrl = new URL(GH_AUTHORIZE_URL);
+  authUrl.searchParams.set("client_id", clientId);
+  authUrl.searchParams.set("redirect_uri", redirectUri);
+  authUrl.searchParams.set("state", state);
+
+  return Response.redirect(authUrl.toString(), 302);
+}
+
+async function handleGithubOAuthCallback(url, env) {
+  const error = url.searchParams.get("error");
+  const state = (url.searchParams.get("state") || "").trim();
+  const code = (url.searchParams.get("code") || "").trim();
+
+  if (error) {
+    const deepLink = `${APP_CALLBACK_SCHEME}?error=${encodeURIComponent(error)}&state=${encodeURIComponent(state)}`;
+    return htmlRedirectResponse(deepLink, "GitHub authorization was cancelled.");
+  }
+
+  if (!code || !state) {
+    return htmlRedirectResponse(
+      `${APP_CALLBACK_SCHEME}?error=missing_code`,
+      "Missing authorization code from GitHub."
+    );
+  }
+
+  const tokenResp = await fetch(GH_ACCESS_TOKEN_URL, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "User-Agent": "GitTrack-Cloudflare-Worker",
+    },
+    body: JSON.stringify({
+      client_id: (env.GITHUB_CLIENT_ID || "").trim(),
+      client_secret: (env.GITHUB_CLIENT_SECRET || "").trim(),
+      code,
+      redirect_uri: `${url.origin}/auth/github/callback`,
+    }),
+  });
+
+  const tokenData = await tokenResp.json();
+  if (!tokenResp.ok || tokenData.error || !tokenData.access_token) {
+    const errCode = tokenData.error || "token_exchange_failed";
+    return htmlRedirectResponse(
+      `${APP_CALLBACK_SCHEME}?error=${encodeURIComponent(errCode)}&state=${encodeURIComponent(state)}`,
+      "Could not complete GitHub sign-in."
+    );
+  }
+
+  // Fetch verified GitHub login & avatar so Android auto-links the user's handle
+  const userResp = await fetch(GH_USER_URL, {
+    headers: {
+      Authorization: `Bearer ${tokenData.access_token}`,
+      Accept: "application/vnd.github+json",
+      "User-Agent": "GitTrack-Cloudflare-Worker",
+    },
+  });
+  const ghUser = userResp.ok ? await userResp.json() : {};
+
+  const nowMs = Date.now();
+  const expiresInSec = Number(tokenData.expires_in || 28800); // 8 hours default
+  const refreshExpiresInSec = Number(tokenData.refresh_token_expires_in || 15897600); // 6 months
+
+  // Store tokens in a 3-minute, single-use KV ticket (never leak tokens in deep-link URLs)
+  const ticket = generateRandomHex(24);
+  await env.GITTRACK_KV.put(
+    `${KV_OAUTH_TICKET_PREFIX}${ticket}`,
+    JSON.stringify({
+      state,
+      accessToken: tokenData.access_token,
+      refreshToken: tokenData.refresh_token || "",
+      expiresAtMs: nowMs + expiresInSec * 1000,
+      refreshExpiresAtMs: nowMs + refreshExpiresInSec * 1000,
+      login: ghUser.login || "",
+      avatarUrl: ghUser.avatar_url || "",
+    }),
+    { expirationTtl: 180 }
+  );
+
+  const deepLink = `${APP_CALLBACK_SCHEME}?ticket=${encodeURIComponent(ticket)}&state=${encodeURIComponent(state)}`;
+  return htmlRedirectResponse(deepLink, `Connected @${ghUser.login || "GitHub"}. Returning to GitTrack...`);
+}
+
+async function handleGithubOAuthExchange(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "Invalid JSON body" }, 400);
+  }
+
+  const ticket = (body?.ticket || "").trim();
+  const state = (body?.state || "").trim();
+  if (!ticket || !state) {
+    return jsonResponse({ ok: false, error: "Missing ticket or state" }, 400);
+  }
+
+  const kvKey = `${KV_OAUTH_TICKET_PREFIX}${ticket}`;
+  const stored = await env.GITTRACK_KV.get(kvKey, { type: "json" });
+  if (!stored) {
+    return jsonResponse({ ok: false, error: "Ticket expired or already used" }, 401);
+  }
+
+  // Delete immediately to guarantee single-use
+  await env.GITTRACK_KV.delete(kvKey);
+
+  if (stored.state !== state) {
+    return jsonResponse({ ok: false, error: "OAuth state mismatch" }, 403);
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      accessToken: stored.accessToken,
+      refreshToken: stored.refreshToken,
+      expiresAtMs: stored.expiresAtMs,
+      refreshExpiresAtMs: stored.refreshExpiresAtMs,
+      login: stored.login,
+      avatarUrl: stored.avatarUrl,
+    },
+    200
+  );
+}
+
+async function handleGithubOAuthRefresh(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "Invalid JSON body" }, 400);
+  }
+
+  const refreshToken = (body?.refreshToken || "").trim();
+  if (!refreshToken) {
+    return jsonResponse({ ok: false, error: "Missing refreshToken" }, 400);
+  }
+
+  const resp = await fetch(GH_ACCESS_TOKEN_URL, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "User-Agent": "GitTrack-Cloudflare-Worker",
+    },
+    body: JSON.stringify({
+      client_id: (env.GITHUB_CLIENT_ID || "").trim(),
+      client_secret: (env.GITHUB_CLIENT_SECRET || "").trim(),
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    }),
+  });
+
+  const data = await resp.json();
+  if (!resp.ok || data.error || !data.access_token) {
+    return jsonResponse(
+      { ok: false, error: data.error || "refresh_failed", description: data.error_description || "" },
+      401
+    );
+  }
+
+  const nowMs = Date.now();
+  return jsonResponse(
+    {
+      ok: true,
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token || refreshToken,
+      expiresAtMs: nowMs + Number(data.expires_in || 28800) * 1000,
+      refreshExpiresAtMs: nowMs + Number(data.refresh_token_expires_in || 15897600) * 1000,
+    },
+    200
+  );
+}
+
+function generateRandomHex(byteCount) {
+  const bytes = new Uint8Array(byteCount);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function htmlRedirectResponse(deepLink, subtitle) {
+  const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Returning to GitTrack</title>
+  <meta http-equiv="refresh" content="0;url=${deepLink}" />
+  <style>
+    body { background:#0B0D12; color:#F9FAFB; font-family:system-ui,sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:24px; text-align:center; }
+    .card { max-width:340px; }
+    a { display:inline-block; margin-top:20px; padding:12px 24px; border-radius:12px; background:#39FF88; color:#0B0D12; font-weight:700; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>GitTrack</h2>
+    <p>${subtitle}</p>
+    <a href="${deepLink}">Open GitTrack</a>
+  </div>
+  <script>window.location.replace(${JSON.stringify(deepLink)});</script>
+</body>
+</html>`;
+  return new Response(html, {
+    status: 200,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
   });
 }

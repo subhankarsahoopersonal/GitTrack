@@ -45,6 +45,8 @@ class SettingsFragment : Fragment() {
     private lateinit var etGithubPat: EditText
     private lateinit var tvPatStatus: TextView
     private lateinit var btnClearGithubPat: TextView
+    private var btnConnectGithub: View? = null
+    private var tvConnectGithubLabel: TextView? = null
     private lateinit var layoutApiQuota: View
     private lateinit var tvQuotaCount: TextView
     private lateinit var tvQuotaReset: TextView
@@ -72,6 +74,8 @@ class SettingsFragment : Fragment() {
         etGithubPat = view.findViewById(R.id.etGithubPat)
         tvPatStatus = view.findViewById(R.id.tvPatStatus)
         btnClearGithubPat = view.findViewById(R.id.btnClearGithubPat)
+        btnConnectGithub = view.findViewById(R.id.btnConnectGithub)
+        tvConnectGithubLabel = view.findViewById(R.id.tvConnectGithubLabel)
         layoutApiQuota = view.findViewById(R.id.layoutApiQuota)
         tvQuotaCount = view.findViewById(R.id.tvQuotaCount)
         tvQuotaReset = view.findViewById(R.id.tvQuotaReset)
@@ -85,6 +89,7 @@ class SettingsFragment : Fragment() {
 
         btnSaveHandle.applySpringPress(0.94f)
         btnSavePat.applySpringPress(0.94f)
+        btnConnectGithub?.applySpringPress(0.96f)
         btnSignOut.applySpringPress(0.97f)
 
         val currentUser = FirebaseAuth.getInstance().currentUser
@@ -112,6 +117,33 @@ class SettingsFragment : Fragment() {
                     crossfade(true)
                     placeholder(R.drawable.avatar_1)
                     error(R.drawable.avatar_1)
+                }
+            }
+        }
+
+        // 1-Tap GitHub App OAuth launch
+        btnConnectGithub?.setOnClickListener {
+            GitHubOAuthManager.startLogin(requireContext())
+        }
+
+        // Live sync when Chrome Custom Tab returns to GitTrack
+        viewLifecycleOwner.lifecycleScope.launch {
+            GitHubOAuthManager.authEvents.collect { result ->
+                if (!isAdded) return@collect
+                if (result is OAuthResult.Success) {
+                    if (result.login.isNotBlank()) {
+                        etOwnGithubHandle.setText(result.login)
+                        updateGithubStatusText(result.login)
+                        ivProfileAvatar.load(
+                            result.avatarUrl.ifBlank { "https://github.com/${result.login}.png" }
+                        ) {
+                            crossfade(true)
+                            placeholder(R.drawable.avatar_1)
+                            error(R.drawable.avatar_1)
+                        }
+                    }
+                    refreshPatUiState()
+                    refreshApiQuota(showFeedback = false)
                 }
             }
         }
@@ -147,13 +179,14 @@ class SettingsFragment : Fragment() {
         }
 
         btnClearGithubPat.setOnClickListener {
+            val wasOAuth = GitTrackRepository.isOAuthConnected(requireContext())
             GitTrackRepository.clearGithubToken(requireContext())
             etGithubPat.text.clear()
             refreshPatUiState()
             refreshApiQuota(showFeedback = false)
             GitTrackSnackbar.show(
                 activity = requireActivity(),
-                message = "GitHub token removed",
+                message = if (wasOAuth) "GitHub disconnected" else "GitHub token removed",
                 type = GitTrackSnackbar.Type.INFO
             )
         }
@@ -172,6 +205,13 @@ class SettingsFragment : Fragment() {
         )
 
         btnSignOut.setOnClickListener { performSignOut() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (view != null) {
+            refreshPatUiState()
+        }
     }
 
     private fun saveGithubHandle() {
@@ -343,11 +383,23 @@ class SettingsFragment : Fragment() {
             if (!isAdded) return@launch
 
             if (valid) {
-                GitTrackRepository.saveGithubToken(requireContext(), token)
+                val saved = GitTrackRepository.saveGithubToken(requireContext(), token)
+                if (!saved) {
+                    tvPatStatus.text = "Failed to store token securely on device"
+                    tvPatStatus.setTextColor(Color.parseColor("#F87171"))
+                    GitTrackSnackbar.show(
+                        activity = requireActivity(),
+                        message = "Could not save token to Android Keystore",
+                        type = GitTrackSnackbar.Type.ERROR
+                    )
+                    return@launch
+                }
                 etGithubPat.text.clear()
                 tvPatStatus.text = message
                 tvPatStatus.setTextColor(Color.parseColor("#39FF88"))
+                btnClearGithubPat.text = "Remove"
                 btnClearGithubPat.visibility = View.VISIBLE
+                tvConnectGithubLabel?.text = "Connect GitHub (1-Tap)"
                 hideKeyboard(etGithubPat)
                 refreshApiQuota(showFeedback = false)
                 GitTrackSnackbar.show(
@@ -363,15 +415,28 @@ class SettingsFragment : Fragment() {
     }
 
     private fun refreshPatUiState() {
-        val hasToken = GitTrackRepository.hasGithubToken(requireContext())
+        val ctx = requireContext()
+        val hasToken = GitTrackRepository.hasGithubToken(ctx)
+        val isOAuth = GitTrackRepository.isOAuthConnected(ctx)
         if (hasToken) {
-            tvPatStatus.text = "● Encrypted on device • 5,000 req/hr active"
+            if (isOAuth) {
+                val sessionLogin = SecureTokenStorage.getSession(ctx)?.login.orEmpty()
+                val handleSuffix = if (sessionLogin.isNotBlank()) " (@$sessionLogin)" else ""
+                tvPatStatus.text = "● Connected via GitHub App$handleSuffix • Auto-refreshing 5,000 req/hr"
+                btnClearGithubPat.text = "Disconnect"
+                tvConnectGithubLabel?.text = "Reconnect GitHub"
+            } else {
+                tvPatStatus.text = "● Encrypted on device • 5,000 req/hr active"
+                btnClearGithubPat.text = "Remove"
+                tvConnectGithubLabel?.text = "Connect GitHub (1-Tap)"
+            }
             tvPatStatus.setTextColor(Color.parseColor("#39FF88"))
             btnClearGithubPat.visibility = View.VISIBLE
         } else {
-            tvPatStatus.text = "60 req/hr limit • Add read-only PAT for 5,000 req/hr"
+            tvPatStatus.text = "60 req/hr limit • Connect GitHub for auto-refreshing 5,000 req/hr"
             tvPatStatus.setTextColor(Color.parseColor("#9CA3AF"))
             btnClearGithubPat.visibility = View.GONE
+            tvConnectGithubLabel?.text = "Connect GitHub (1-Tap)"
         }
     }
 
@@ -381,7 +446,7 @@ class SettingsFragment : Fragment() {
 
         val appCtx = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
-            val token = GitTrackRepository.getActiveGithubToken(appCtx)
+            val token = GitTrackRepository.getFreshGithubToken(appCtx)
             val quota = GitTrackReleaseAndQuota.fetchApiQuota(token)
             if (!isAdded || view == null) return@launch
 
@@ -393,7 +458,11 @@ class SettingsFragment : Fragment() {
             }
 
             val fmt = NumberFormat.getIntegerInstance(Locale.US)
-            val tier = if (quota.isAuthenticated) "PAT" else "Public"
+            val tier = when {
+                !quota.isAuthenticated -> "Public"
+                GitTrackRepository.isOAuthConnected(appCtx) -> "GitHub App"
+                else -> "PAT"
+            }
             tvQuotaCount.text =
                 "${fmt.format(quota.remaining)} / ${fmt.format(quota.limit)} left ($tier)"
             tvQuotaReset.text = quota.formatResetCountdown()
@@ -420,7 +489,7 @@ class SettingsFragment : Fragment() {
         val appCtx = requireContext().applicationContext
         val installedVer = GitTrackReleaseAndQuota.getInstalledVersionName(appCtx)
         viewLifecycleOwner.lifecycleScope.launch {
-            val token = GitTrackRepository.getActiveGithubToken(appCtx)
+            val token = GitTrackRepository.getFreshGithubToken(appCtx)
             val update = GitTrackReleaseAndQuota.checkForUpdate(appCtx, token, forceCheck = false)
             if (!isAdded || view == null) return@launch
 
@@ -441,7 +510,7 @@ class SettingsFragment : Fragment() {
         tvAppVersionFooter.text = "Checking GitHub Releases..."
 
         viewLifecycleOwner.lifecycleScope.launch {
-            val token = GitTrackRepository.getActiveGithubToken(appCtx)
+            val token = GitTrackRepository.getFreshGithubToken(appCtx)
             val update = GitTrackReleaseAndQuota.checkForUpdate(appCtx, token, forceCheck = true)
             if (!isAdded || view == null) return@launch
 

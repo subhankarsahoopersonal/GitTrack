@@ -9,6 +9,7 @@ import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -177,16 +178,21 @@ object GitTrackRepository {
         githubPat = SecureTokenStorage.getGithubPat(context).ifBlank { null }
     }
 
-    fun saveGithubToken(context: Context, token: String) {
+    fun saveGithubToken(context: Context, token: String): Boolean {
         ensureContext(context)
         val cleaned = token.trim()
         if (cleaned.isBlank()) {
             clearGithubToken(context)
-            return
+            return true
         }
-        SecureTokenStorage.saveGithubPat(context, cleaned)
+        val saved = SecureTokenStorage.saveGithubPat(context, cleaned)
+        if (!saved) {
+            Log.e(TAG, "Unable to persist GitHub PAT to Android Keystore")
+            return false
+        }
         githubPat = cleaned
         clearCache()
+        return true
     }
 
     fun clearGithubToken(context: Context) {
@@ -204,12 +210,22 @@ object GitTrackRepository {
         return !githubPat.isNullOrBlank()
     }
 
+    fun isOAuthConnected(context: Context): Boolean {
+        ensureContext(context)
+        return SecureTokenStorage.getSession(context)?.isOAuth == true
+    }
+
     fun getActiveGithubToken(context: Context): String? {
         ensureContext(context)
         if (githubPat.isNullOrBlank()) {
             loadSavedToken(context)
         }
         return githubPat?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun getFreshGithubToken(context: Context): String? {
+        ensureContext(context)
+        return resolveTokenSuspend(forceRefresh = false).ifBlank { null }
     }
 
     suspend fun verifyGithubToken(token: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
@@ -488,8 +504,7 @@ object GitTrackRepository {
                 return@withContext existingCached.data
             }
 
-            val activeToken = githubPat?.takeIf { it.isNotBlank() }
-                ?: appContext?.let { getActiveGithubToken(it) }
+            val activeToken = resolveTokenSuspend(forceRefresh = false).ifBlank { null }
 
             val stats = if (!activeToken.isNullOrBlank()) {
                 fetchUserStatsViaGraphQL(cleanedUsername, activeToken, forceRefresh)
@@ -763,8 +778,7 @@ object GitTrackRepository {
             return existingCached.data.map { it.copy(timeAgo = formatTimeAgo(it.timestampMillis)) }
         }
 
-        val activeToken = githubPat?.takeIf { it.isNotBlank() }
-            ?: appContext?.let { getActiveGithubToken(it) }
+        val activeToken = resolveTokenSuspend(forceRefresh = false).ifBlank { null }
 
         val (realtimePushes, publicEvents) = coroutineScope {
             val realtimeDeferred = async {
@@ -840,7 +854,6 @@ object GitTrackRepository {
                     val latestCommitMillis = parseIsoMillis(latestCommit?.optString("committedDate"))
                     val latestCommitUrl = latestCommit?.optString("url").orEmpty()
 
-                    // If latest default-branch commit aligns with pushedAt, count commits in this push burst
                     if (latestCommitMillis != null && abs(pushedAtMillis - latestCommitMillis) <= PUSH_DEDUPE_WINDOW_MS) {
                         var commitCount = 0
                         for (c in 0 until historyNodes.length()) {
@@ -1036,7 +1049,6 @@ object GitTrackRepository {
             if (duplicateIdx == -1) {
                 merged.add(ev)
             } else {
-                // Upgrade generic REST fallback wording with exact commit count from PushEvent when available
                 val existing = merged[duplicateIdx]
                 if (existing.actionText.endsWith("pushed new commits")) {
                     val fresherMillis = maxOf(existing.timestampMillis, ev.timestampMillis)
@@ -1235,7 +1247,7 @@ object GitTrackRepository {
     }
 
     // -------------------------------------------------------------------------
-    // HELPERS
+    // HELPERS & AUTO-REFRESHING AUTH TRANSPORT
     // -------------------------------------------------------------------------
 
     private fun parseIsoMillis(iso: String?): Long? {
@@ -1285,11 +1297,28 @@ object GitTrackRepository {
         }
     }
 
+    private suspend fun resolveTokenSuspend(forceRefresh: Boolean = false): String {
+        val ctx = appContext ?: return githubPat.orEmpty()
+        val fresh = GitHubOAuthManager.getValidAccessToken(ctx, forceRefresh = forceRefresh)
+        githubPat = fresh.ifBlank { null }
+        return fresh
+    }
+
+    private fun resolveToken(forceRefresh: Boolean = false): String {
+        val ctx = appContext ?: return githubPat.orEmpty()
+        val fresh = runBlocking {
+            GitHubOAuthManager.getValidAccessToken(ctx, forceRefresh = forceRefresh)
+        }
+        githubPat = fresh.ifBlank { null }
+        return fresh
+    }
+
     private fun httpPostGraphQL(
         query: String,
         variables: JSONObject,
         token: String,
-        bypassCache: Boolean
+        bypassCache: Boolean,
+        allowAuthRetry: Boolean = true
     ): JSONObject? {
         val payload = JSONObject().apply {
             put("query", query)
@@ -1308,34 +1337,61 @@ object GitTrackRepository {
             builder.header("Pragma", "no-cache")
         }
 
-        return try {
+        var shouldRetryAfterRefresh = false
+
+        val result = try {
             httpClient.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) {
+                if (response.code == 401 && allowAuthRetry) {
+                    shouldRetryAfterRefresh = true
+                    null
+                } else if (!response.isSuccessful) {
                     Log.w(TAG, "GraphQL HTTP ${response.code}")
-                    return null
+                    null
+                } else {
+                    response.body?.string()?.let { JSONObject(it) }
                 }
-                val body = response.body?.string() ?: return null
-                JSONObject(body)
             }
         } catch (e: Exception) {
             Log.w(TAG, "GraphQL network error", e)
             null
         }
+
+        if (shouldRetryAfterRefresh) {
+            val refreshed = resolveToken(forceRefresh = true)
+            if (refreshed.isNotBlank() && refreshed != token) {
+                return httpPostGraphQL(
+                    query = query,
+                    variables = variables,
+                    token = refreshed,
+                    bypassCache = bypassCache,
+                    allowAuthRetry = false
+                )
+            }
+        }
+
+        return result
     }
 
     private fun httpGetString(
         url: String,
         overrideToken: String? = null,
-        bypassCache: Boolean = false
+        bypassCache: Boolean = false,
+        allowAuthRetry: Boolean = true
     ): String? {
+        val isGithubApi = url.startsWith("https://api.github.com/")
+        val tokenToUse = when {
+            !overrideToken.isNullOrBlank() -> overrideToken
+            isGithubApi -> resolveToken(forceRefresh = false)
+            else -> ""
+        }
+
         val builder = Request.Builder()
             .url(url)
             .header("User-Agent", "GitTrack-Android")
 
-        if (url.startsWith("https://api.github.com/")) {
+        if (isGithubApi) {
             builder.header("Accept", "application/vnd.github+json")
-            val tokenToUse = overrideToken ?: githubPat
-            if (!tokenToUse.isNullOrBlank()) {
+            if (tokenToUse.isNotBlank()) {
                 builder.header("Authorization", "Bearer $tokenToUse")
             }
         } else {
@@ -1347,18 +1403,38 @@ object GitTrackRepository {
             builder.header("Pragma", "no-cache")
         }
 
-        return try {
+        var shouldRetryAfterRefresh = false
+
+        val result = try {
             httpClient.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) {
+                if (response.code == 401 && isGithubApi && overrideToken == null && allowAuthRetry) {
+                    shouldRetryAfterRefresh = true
+                    null
+                } else if (!response.isSuccessful) {
                     Log.w(TAG, "HTTP ${response.code} for $url")
-                    return null
+                    null
+                } else {
+                    response.body?.string()
                 }
-                response.body?.string()
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Network error for $url", e)
+            Log.w(TAG, "HTTP error for $url", e)
             null
         }
+
+        if (shouldRetryAfterRefresh) {
+            val refreshed = resolveToken(forceRefresh = true)
+            if (refreshed.isNotBlank() && refreshed != tokenToUse) {
+                return httpGetString(
+                    url = url,
+                    overrideToken = null,
+                    bypassCache = bypassCache,
+                    allowAuthRetry = false
+                )
+            }
+        }
+
+        return result
     }
 
     private fun httpGetJson(
