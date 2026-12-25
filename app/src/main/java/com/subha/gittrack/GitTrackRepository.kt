@@ -23,6 +23,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 data class ContributionDay(
     val date: String,
@@ -76,6 +77,7 @@ object GitTrackRepository {
     private const val KEY_TRACKED_DEVS = "tracked_developers_json"
     private const val STATS_CACHE_MS = 10 * 60 * 1000L // 10 minutes
     private const val EVENTS_CACHE_MS = 5 * 60 * 1000L // 5 minutes
+    private const val PUSH_DEDUPE_WINDOW_MS = 15 * 60 * 1000L // 15 minutes
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -104,6 +106,34 @@ object GitTrackRepository {
               nodes {
                 name
                 stargazerCount
+              }
+            }
+          }
+        }
+    """.trimIndent()
+
+    private val FRIEND_ACTIVITY_GRAPHQL_QUERY = """
+        query(${'$'}login: String!) {
+          user(login: ${'$'}login) {
+            login
+            avatarUrl
+            repositories(first: 3, ownerAffiliations: [OWNER], orderBy: {field: PUSHED_AT, direction: DESC}) {
+              nodes {
+                name
+                url
+                pushedAt
+                defaultBranchRef {
+                  target {
+                    ... on Commit {
+                      history(first: 5) {
+                        nodes {
+                          committedDate
+                          url
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -458,11 +488,9 @@ object GitTrackRepository {
                 return@withContext existingCached.data
             }
 
-            // Ensure saved PAT is loaded if available
             val activeToken = githubPat?.takeIf { it.isNotBlank() }
                 ?: appContext?.let { getActiveGithubToken(it) }
 
-            // 1. Fast Path: Official GitHub GraphQL (1 call, includes private commits)
             val stats = if (!activeToken.isNullOrBlank()) {
                 fetchUserStatsViaGraphQL(cleanedUsername, activeToken, forceRefresh)
                     ?: run {
@@ -470,7 +498,6 @@ object GitTrackRepository {
                         fetchUserStatsViaPublicRest(cleanedUsername, existingCached, forceRefresh)
                     }
             } else {
-                // 2. Fallback Path: Public REST + Jogruber scraper
                 fetchUserStatsViaPublicRest(cleanedUsername, existingCached, forceRefresh)
             }
 
@@ -504,7 +531,6 @@ object GitTrackRepository {
             val avatarUrl = userObj.optString("avatarUrl", "https://github.com/$login.png")
                 .ifBlank { "https://github.com/$login.png" }
 
-            // Contributions calendar (official GitHub data)
             val calendarObj = userObj.optJSONObject("contributionsCollection")
                 ?.optJSONObject("contributionCalendar")
             var commitsYear = calendarObj?.optInt("totalContributions", 0) ?: 0
@@ -534,10 +560,8 @@ object GitTrackRepository {
                 commitsYear = contributions.sumOf { it.count }
             }
 
-            // Merged PRs
             val prsMerged = userObj.optJSONObject("pullRequests")?.optInt("totalCount", 0) ?: 0
 
-            // Stars + latest pushed repo
             val repoNodes = userObj.optJSONObject("repositories")?.optJSONArray("nodes")
             var totalStars = 0
             var latestRepo = "no public repos"
@@ -606,7 +630,6 @@ object GitTrackRepository {
                 val displayName = rawName.ifBlank { login }
                 val avatarUrl = profileJson.optString("avatar_url", "https://github.com/$login.png")
 
-                // Stars + latest pushed repo
                 val reposArray = reposDeferred.await()
                 var totalStars = 0
                 var latestRepo = "no public repos"
@@ -617,10 +640,8 @@ object GitTrackRepository {
                     }
                 }
 
-                // Merged PR count
                 val prsMerged = prsDeferred.await()?.optInt("total_count", 0) ?: 0
 
-                // Contributions & Streak math (preserve cached data if Jogruber temporarily fails)
                 val contributions = mutableListOf<ContributionDay>()
                 var commitsYear = 0
                 val contribJson = contribDeferred.await()
@@ -714,6 +735,10 @@ object GitTrackRepository {
         else -> 0
     }
 
+    // -------------------------------------------------------------------------
+    // FRIENDS FEED (REAL-TIME REPO PUSHES + PUBLIC EVENTS MERGED)
+    // -------------------------------------------------------------------------
+
     suspend fun fetchFriendsFeed(usernames: List<String>, forceRefresh: Boolean = false): List<FriendFeedEvent> =
         withContext(Dispatchers.IO) {
             if (usernames.isEmpty()) return@withContext emptyList()
@@ -727,8 +752,9 @@ object GitTrackRepository {
             }
         }
 
-    private fun fetchEventsForUser(username: String, forceRefresh: Boolean): List<FriendFeedEvent> {
-        val key = username.trim().lowercase(Locale.US)
+    private suspend fun fetchEventsForUser(username: String, forceRefresh: Boolean): List<FriendFeedEvent> {
+        val cleaned = username.trim()
+        val key = cleaned.lowercase(Locale.US)
         val existingCached = getOrLoadEventsEntry(key)
 
         if (!forceRefresh && existingCached != null &&
@@ -737,19 +763,172 @@ object GitTrackRepository {
             return existingCached.data.map { it.copy(timeAgo = formatTimeAgo(it.timestampMillis)) }
         }
 
+        val activeToken = githubPat?.takeIf { it.isNotBlank() }
+            ?: appContext?.let { getActiveGithubToken(it) }
+
+        val (realtimePushes, publicEvents) = coroutineScope {
+            val realtimeDeferred = async {
+                if (!activeToken.isNullOrBlank()) {
+                    fetchRealtimePushesViaGraphQL(cleaned, activeToken, forceRefresh)
+                        ?: fetchRealtimePushesViaRest(cleaned, forceRefresh)
+                } else {
+                    fetchRealtimePushesViaRest(cleaned, forceRefresh)
+                }
+            }
+            val publicEventsDeferred = async {
+                fetchPublicEventsViaRest(cleaned, forceRefresh)
+            }
+            realtimeDeferred.await() to publicEventsDeferred.await()
+        }
+
+        // Both endpoints failed (likely offline) -> preserve existing cache
+        if (realtimePushes == null && publicEvents == null) {
+            return existingCached?.data?.map { it.copy(timeAgo = formatTimeAgo(it.timestampMillis)) }
+                ?: emptyList()
+        }
+
+        val merged = mergeAndDedupeFriendEvents(
+            realtimePushes = realtimePushes.orEmpty(),
+            publicEvents = publicEvents.orEmpty()
+        )
+
+        val now = System.currentTimeMillis()
+        eventsCache[key] = CacheEntry(merged, now)
+        saveEventsToDisk(key, merged, now)
+        return merged
+    }
+
+    private fun fetchRealtimePushesViaGraphQL(
+        username: String,
+        token: String,
+        forceRefresh: Boolean
+    ): List<FriendFeedEvent>? {
+        return try {
+            val root = httpPostGraphQL(
+                query = FRIEND_ACTIVITY_GRAPHQL_QUERY,
+                variables = JSONObject().put("login", username),
+                token = token,
+                bypassCache = forceRefresh
+            ) ?: return null
+
+            val userObj = root.optJSONObject("data")?.optJSONObject("user") ?: return null
+            val login = userObj.optString("login", username).ifBlank { username }
+            val avatarUrl = userObj.optString("avatarUrl", "https://github.com/$login.png")
+                .ifBlank { "https://github.com/$login.png" }
+
+            val repoNodes = userObj.optJSONObject("repositories")?.optJSONArray("nodes")
+                ?: return emptyList()
+
+            val result = mutableListOf<FriendFeedEvent>()
+            for (i in 0 until repoNodes.length()) {
+                val repo = repoNodes.optJSONObject(i) ?: continue
+                val repoName = repo.optString("name").ifBlank { continue }
+                val repoUrl = repo.optString("url").ifBlank { "https://github.com/$login/$repoName" }
+                val pushedAtMillis = parseIsoMillis(repo.optString("pushedAt")) ?: continue
+
+                val historyNodes = repo.optJSONObject("defaultBranchRef")
+                    ?.optJSONObject("target")
+                    ?.optJSONObject("history")
+                    ?.optJSONArray("nodes")
+
+                var eventMillis = pushedAtMillis
+                var targetUrl = repoUrl
+                var actionText = "$login pushed new commits"
+
+                if (historyNodes != null && historyNodes.length() > 0) {
+                    val latestCommit = historyNodes.optJSONObject(0)
+                    val latestCommitMillis = parseIsoMillis(latestCommit?.optString("committedDate"))
+                    val latestCommitUrl = latestCommit?.optString("url").orEmpty()
+
+                    // If latest default-branch commit aligns with pushedAt, count commits in this push burst
+                    if (latestCommitMillis != null && abs(pushedAtMillis - latestCommitMillis) <= PUSH_DEDUPE_WINDOW_MS) {
+                        var commitCount = 0
+                        for (c in 0 until historyNodes.length()) {
+                            val cMillis = parseIsoMillis(historyNodes.optJSONObject(c)?.optString("committedDate"))
+                                ?: continue
+                            if (abs(latestCommitMillis - cMillis) <= PUSH_DEDUPE_WINDOW_MS) {
+                                commitCount++
+                            }
+                        }
+                        commitCount = commitCount.coerceAtLeast(1)
+                        val plural = if (commitCount == 1) "commit" else "commits"
+                        actionText = "$login pushed $commitCount $plural"
+                        eventMillis = maxOf(pushedAtMillis, latestCommitMillis)
+                        if (latestCommitUrl.isNotBlank()) {
+                            targetUrl = latestCommitUrl
+                        }
+                    }
+                }
+
+                result.add(
+                    FriendFeedEvent(
+                        username = login,
+                        avatarUrl = avatarUrl,
+                        actionText = actionText,
+                        repoName = repoName,
+                        repoColorHex = "#58A6FF",
+                        targetUrl = targetUrl,
+                        timestampMillis = eventMillis,
+                        timeAgo = formatTimeAgo(eventMillis)
+                    )
+                )
+            }
+            result
+        } catch (e: Exception) {
+            Log.w(TAG, "GraphQL realtime feed error for $username", e)
+            null
+        }
+    }
+
+    private fun fetchRealtimePushesViaRest(
+        username: String,
+        forceRefresh: Boolean
+    ): List<FriendFeedEvent>? {
+        val reposArray = httpGetArray(
+            url = "https://api.github.com/users/$username/repos?per_page=3&sort=pushed&type=owner",
+            bypassCache = forceRefresh
+        ) ?: return null
+
+        val result = mutableListOf<FriendFeedEvent>()
+        for (i in 0 until reposArray.length()) {
+            val repo = reposArray.optJSONObject(i) ?: continue
+            val repoName = repo.optString("name").ifBlank { continue }
+            val owner = repo.optJSONObject("owner")
+            val login = owner?.optString("login", username).orEmpty().ifBlank { username }
+            val avatarUrl = owner?.optString("avatar_url", "https://github.com/$login.png")
+                .orEmpty()
+                .ifBlank { "https://github.com/$login.png" }
+            val repoUrl = repo.optString("html_url").ifBlank { "https://github.com/$login/$repoName" }
+            val pushedAtMillis = parseIsoMillis(repo.optString("pushed_at")) ?: continue
+
+            result.add(
+                FriendFeedEvent(
+                    username = login,
+                    avatarUrl = avatarUrl,
+                    actionText = "$login pushed new commits",
+                    repoName = repoName,
+                    repoColorHex = "#58A6FF",
+                    targetUrl = repoUrl,
+                    timestampMillis = pushedAtMillis,
+                    timeAgo = formatTimeAgo(pushedAtMillis)
+                )
+            )
+        }
+        return result
+    }
+
+    private fun fetchPublicEventsViaRest(
+        username: String,
+        forceRefresh: Boolean
+    ): List<FriendFeedEvent>? {
         val eventsArray = httpGetArray(
             url = "https://api.github.com/users/$username/events/public?per_page=15",
             bypassCache = forceRefresh
-        ) ?: return existingCached?.data?.map { it.copy(timeAgo = formatTimeAgo(it.timestampMillis)) }
-            ?: emptyList()
+        ) ?: return null
 
         val result = mutableListOf<FriendFeedEvent>()
-        val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-
         for (i in 0 until eventsArray.length()) {
-            val event = eventsArray.getJSONObject(i)
+            val event = eventsArray.optJSONObject(i) ?: continue
             val type = event.optString("type")
             val actor = event.optJSONObject("actor")
             val login = actor?.optString("login", username) ?: username
@@ -757,12 +936,7 @@ object GitTrackRepository {
                 ?: "https://github.com/$login.png"
             val fullRepo = event.optJSONObject("repo")?.optString("name", "") ?: ""
             val shortRepo = fullRepo.substringAfter("/", fullRepo)
-            val createdAt = event.optString("created_at")
-            val millis = try {
-                isoFormat.parse(createdAt)?.time ?: System.currentTimeMillis()
-            } catch (_: Exception) {
-                System.currentTimeMillis()
-            }
+            val millis = parseIsoMillis(event.optString("created_at")) ?: continue
 
             val repoUrl = if (fullRepo.isNotBlank()) {
                 "https://github.com/$fullRepo"
@@ -833,13 +1007,51 @@ object GitTrackRepository {
                 }
             }
 
-            if (result.size >= 3) break
+            if (result.size >= 5) break
         }
 
-        val now = System.currentTimeMillis()
-        eventsCache[key] = CacheEntry(result, now)
-        saveEventsToDisk(key, result, now)
         return result
+    }
+
+    private fun mergeAndDedupeFriendEvents(
+        realtimePushes: List<FriendFeedEvent>,
+        publicEvents: List<FriendFeedEvent>
+    ): List<FriendFeedEvent> {
+        val merged = mutableListOf<FriendFeedEvent>()
+        merged.addAll(realtimePushes)
+
+        for (ev in publicEvents) {
+            val isPush = ev.repoColorHex == "#58A6FF"
+            if (!isPush) {
+                merged.add(ev)
+                continue
+            }
+
+            val duplicateIdx = merged.indexOfFirst { existing ->
+                existing.repoColorHex == "#58A6FF" &&
+                        existing.repoName.equals(ev.repoName, ignoreCase = true) &&
+                        abs(existing.timestampMillis - ev.timestampMillis) <= PUSH_DEDUPE_WINDOW_MS
+            }
+
+            if (duplicateIdx == -1) {
+                merged.add(ev)
+            } else {
+                // Upgrade generic REST fallback wording with exact commit count from PushEvent when available
+                val existing = merged[duplicateIdx]
+                if (existing.actionText.endsWith("pushed new commits")) {
+                    val fresherMillis = maxOf(existing.timestampMillis, ev.timestampMillis)
+                    merged[duplicateIdx] = existing.copy(
+                        actionText = ev.actionText,
+                        timestampMillis = fresherMillis,
+                        timeAgo = formatTimeAgo(fresherMillis)
+                    )
+                }
+            }
+        }
+
+        return merged
+            .sortedByDescending { it.timestampMillis }
+            .take(3)
     }
 
     // -------------------------------------------------------------------------
@@ -1026,6 +1238,17 @@ object GitTrackRepository {
     // HELPERS
     // -------------------------------------------------------------------------
 
+    private fun parseIsoMillis(iso: String?): Long? {
+        if (iso.isNullOrBlank()) return null
+        return try {
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.parse(iso)?.time
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun calculateStreaks(days: List<ContributionDay>): Pair<Int, Int> {
         if (days.isEmpty()) return 0 to 0
 
@@ -1040,7 +1263,6 @@ object GitTrackRepository {
             }
         }
 
-        // Current streak: if today has 0 commits so far, keep streak alive from yesterday
         var current = 0
         var index = days.lastIndex
         if (index >= 0 && days[index].count == 0) {

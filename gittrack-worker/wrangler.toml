@@ -1,0 +1,25 @@
+name = "gittrack-notifier"
+main = "src/worker.js"
+compatibility_date = "2026-12-23"
+
+[triggers]
+# Runs every 1 minute (UTC). Streak Guard & Weekly Digest check IST internally.
+crons = ["* * * * *"]
+
+[vars]
+FIREBASE_PROJECT_ID = "github-commit-tracker-6969"
+USERS_CACHE_TTL_SEC = "900" # Refresh Firestore users/friends every 15 minutes
+
+[[kv_namespaces]]
+binding = "GITTRACK_KV"
+id = "af292ee15ae848e29699ba1b44354591"
+
+[[federated_credentials]]
+binding = "FIREBASE_GCP"
+provider = "gcp"
+workload_identity_provider = "projects/81981764750/locations/global/workloadIdentityPools/workers/providers/cloudflare"
+service_account = "firebase-adminsdk-fbsvc@github-commit-tracker-6969.iam.gserviceaccount.com"
+scopes = [
+    "https://www.googleapis.com/auth/datastore",
+    "https://www.googleapis.com/auth/firebase.messaging"
+]
