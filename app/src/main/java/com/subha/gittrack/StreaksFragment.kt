@@ -149,6 +149,7 @@ class StreaksFragment : Fragment() {
     private fun bindStreakStats(stats: GitHubUserStats) {
         if (stats == lastBoundStats) return
         lastBoundStats = stats
+        GitTrackWidgetProvider.refreshAllFromCache(requireContext())
 
         tvStreaksSubtitle.text = "@${stats.username} • 16-week heatmap"
         tvStreaksBadge.text = "${stats.currentStreak} DAYS"

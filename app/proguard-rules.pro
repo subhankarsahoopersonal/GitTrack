@@ -54,3 +54,7 @@
     public static int v(...);
     public static int d(...);
 }
+
+# --- Home Screen Widget & WorkManager ---
+-keep class com.subha.gittrack.GitTrackWidgetProvider { *; }
+-keep class com.subha.gittrack.GitTrackWidgetSyncWorker { *; }

@@ -106,4 +106,7 @@ dependencies {
 
     // Android 12+ SplashScreen API
     implementation("androidx.core:core-splashscreen:1.0.1")
+
+    // Periodic background refresh for the Home Screen Widget
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 }

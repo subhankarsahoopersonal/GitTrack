@@ -261,6 +261,7 @@ class SettingsFragment : Fragment() {
             }
 
             GitTrackRepository.saveConnectedGithubHandle(requireContext(), stats.username)
+            GitTrackWidgetProvider.refreshAllFromCache(requireContext())
             etOwnGithubHandle.setText(stats.username)
             updateGithubStatusText(stats.username)
             ivProfileAvatar.load(stats.avatarUrl) {
@@ -337,6 +338,7 @@ class SettingsFragment : Fragment() {
             .remove(KEY_GITHUB_HANDLE)
             .apply()
         GitTrackRepository.clearCache()
+        GitTrackWidgetProvider.refreshAllFromCache(requireContext())
         GitTrackRepository.clearGithubToken(requireContext())
         FirebaseAuth.getInstance().signOut()
 

@@ -387,6 +387,7 @@ class HomeFragment : Fragment() {
     private fun bindUserStats(stats: GitHubUserStats) {
         if (stats == lastBoundStats) return
         lastBoundStats = stats
+        GitTrackWidgetProvider.refreshAllFromCache(requireContext())
         clearStatSkeletons()
 
         ivHeaderAvatar.load(stats.avatarUrl) {

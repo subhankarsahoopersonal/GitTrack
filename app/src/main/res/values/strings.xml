@@ -8,4 +8,6 @@
     <string name="shortcut_add_dev_long">Add Developer</string>
     <string name="shortcut_ranks_short">Leaderboard</string>
     <string name="shortcut_ranks_long">Open Leaderboard</string>
+    <string name="widget_streak_label">GitTrack Streak &amp; Heatmap</string>
+    <string name="widget_streak_description">Live coding streak, today\'s commit status, and 16-week contribution heatmap.</string>
 </resources>
